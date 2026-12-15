@@ -490,8 +490,6 @@ export interface ChatComposerProps {
   isPreparingWorktree: boolean;
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
-  /** The Scroll to end button is showing just above the composer, where the level pill floats. */
-  scrollToEndShown?: boolean;
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -2399,7 +2397,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
   const voiceCapsuleShown =
-    speechDownload !== null ||
+    (speechDownload !== null && !speechInput.rawAudio) ||
     (speechInput.state.phase !== "idle" && speechInput.state.phase !== "preparing");
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (

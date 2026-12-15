@@ -102,7 +102,6 @@ function ComposerSpeechButton(props: SpeechControlsProps & { inCapsule?: boolean
   const gt = useGT();
   const m = useMessages();
   const { phase } = props.state;
-  if (phase === "error") return null;
   const download = props.rawAudio ? null : (props.download ?? null);
   const recording = phase === "recording";
   const idle = phase === "idle" && download === null;
@@ -250,20 +249,8 @@ function ComposerSpeechCapsule(props: ComposerSpeechControlsProps & { capsule: C
       />
     );
   }
-  if (state.phase === "recording" || state.phase === "transcribing") {
-    return (
-      <VoiceInputPill fit>
-        <ComposerDictationLevel
-          size="capsule"
-          ownerKey={capsule.ownerKey}
-          live={state.phase === "recording"}
-        />
-        <ComposerSpeechButton {...props} inCapsule />
-      </VoiceInputPill>
-    );
-  }
   if (state.phase === "idle" && download) {
-    const status = resolveSpeechPresentation(state, download, m).status;
+    const status = resolveSpeechPresentation({ ...state, phase: "preparing" }, download, m).status;
     const percent = speechModelDownloadPercent(download.downloaded, Math.max(1, download.total));
     return (
       <VoiceInputPill fit>
@@ -317,7 +304,19 @@ function ComposerSpeechCapsule(props: ComposerSpeechControlsProps & { capsule: C
       </VoiceInputPill>
     );
   }
-  return <ComposerSpeechButton {...props} />;
+  const active = state.phase === "recording" || state.phase === "transcribing";
+  return (
+    <VoiceInputPill fit bare={!active}>
+      {active ? (
+        <ComposerDictationLevel
+          size="capsule"
+          ownerKey={capsule.ownerKey}
+          live={state.phase === "recording"}
+        />
+      ) : null}
+      <ComposerSpeechButton {...props} inCapsule={active} />
+    </VoiceInputPill>
+  );
 }
 
 const formatRecordingClock = (elapsedMs: number) => {
