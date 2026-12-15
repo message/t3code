@@ -2304,7 +2304,7 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocusStable();
   };
   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
-  const sendPlainMessage = async (text: string, modelSelection?: ModelSelection) => {
+  const sendAppMessage = async (text: string, modelSelection?: ModelSelection) => {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
     }
@@ -2324,10 +2324,10 @@ export default function ChatView(props: ChatViewProps) {
       throw error instanceof Error ? error : new Error(gt`Could not send the app's message.`);
     }
   };
-  const sendAppMessageStable = useStableCallback((text: string) => sendPlainMessage(text));
+  const sendAppMessageStable = useStableCallback(sendAppMessage);
   const sendQuestionAnswers = async (text: string) => {
     try {
-      await sendPlainMessage(text, composerRef.current?.getSendContext().selectedModelSelection);
+      await sendAppMessage(text, composerRef.current?.getSendContext().selectedModelSelection);
       return true;
     } catch (error) {
       toastManager.add({

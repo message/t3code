@@ -1,7 +1,7 @@
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
@@ -366,7 +366,7 @@ export function QuestionRoundPanel({
                       </span>
                       <ChevronDownIcon />
                     </MenuTrigger>
-                    <QuestionMenuPopup>
+                    <MenuPopup align="start" side="top" className="max-h-72 max-w-sm">
                       {questions.map((of) => (
                         <MenuItem key={of.label} onClick={() => open(of)}>
                           <span className="flex size-4 shrink-0 items-center">
@@ -375,7 +375,7 @@ export function QuestionRoundPanel({
                           <QuestionMenuLabel question={of} current={of === question} />
                         </MenuItem>
                       ))}
-                    </QuestionMenuPopup>
+                    </MenuPopup>
                   </Menu>
                   {[question, ...next].map((of) => (
                     <Button
@@ -453,14 +453,6 @@ export function QuestionRoundPanel({
         </Collapsible>
       </ComposerBanner.Root>
     </ComposerBanner.Attachment>
-  );
-}
-
-function QuestionMenuPopup({ children }: { readonly children: ReactNode }) {
-  return (
-    <MenuPopup align="start" side="top" className="max-w-sm">
-      <div className="max-h-72 overflow-y-auto">{children}</div>
-    </MenuPopup>
   );
 }
 
