@@ -1,10 +1,11 @@
 import { msg, useGT, useMessages } from "gt-react";
 import type { VoiceInputErrorCode } from "@t3tools/client-runtime/voice-input";
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, MicOffIcon, RotateCcwIcon, SettingsIcon, XIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
-import { VoiceInputPill } from "./VoiceInputPill";
+import { VoiceInputPill, VoiceInputPillSlot } from "./VoiceInputPill";
+import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const VOICE_ERROR_LABELS: Readonly<Record<VoiceInputErrorCode, string>> = {
@@ -32,6 +33,8 @@ export function VoiceInputErrorPill(props: {
   disabled?: boolean;
   cancelShortcutLabel?: string | null;
   size?: "default" | "compact" | undefined;
+  /** Holds its full width instead of sharing the row; see `VoiceInputPill`. */
+  fit?: boolean | undefined;
   onRetry(): void;
   onDismiss(): void;
 }) {
@@ -50,65 +53,99 @@ export function VoiceInputErrorPill(props: {
           text: gt({ context: "verb, retries transcription" })`Retry`,
         }
       : { label: gt`Record again`, text: gt`Record again` };
+  const quiet = props.errorCode === "no-speech";
+  const ActionIcon = openSettings ? SettingsIcon : RotateCcwIcon;
+  const runAction = () => {
+    if (openSettings) {
+      props.onDismiss();
+      void navigate({ to: "/settings/voice" });
+    } else {
+      props.onRetry();
+    }
+  };
   return (
-    <VoiceInputPill tone="error" size={props.size}>
-      <SharedTooltipTrigger
-        render={
-          <Button
-            type="button"
-            size={compact ? "icon-xs-pill" : "icon-sm-pill"}
-            variant="ghost"
-            aria-label={gt`Dismiss voice input error`}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={props.onDismiss}
-            className="shrink-0"
-          >
-            <XIcon />
-          </Button>
-        }
-        label={
-          props.cancelShortcutLabel
-            ? gt`Dismiss (${{ shortcut: props.cancelShortcutLabel }})`
-            : gt`Dismiss`
-        }
-      />
+    <VoiceInputPill tone={quiet ? "default" : "error"} size={props.size} fit={props.fit}>
+      <VoiceInputPillSlot size={props.size}>
+        {quiet ? (
+          <MicOffIcon aria-hidden className="size-3.5 text-muted-foreground" />
+        ) : (
+          <CircleAlertIcon aria-hidden className="size-3.5" />
+        )}
+      </VoiceInputPillSlot>
       <SharedTooltipTrigger
         render={
           <span
             tabIndex={0}
             role="status"
             aria-label={message}
-            className="flex min-w-0 items-center gap-1.5 rounded-sm text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className={cn(
+              "min-w-0 truncate rounded-sm pe-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              quiet ? "text-muted-foreground" : "font-medium",
+            )}
           />
         }
         label={message}
       >
-        <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{errorLabel ? m(errorLabel) : gt`Voice input failed`}</span>
+        {errorLabel ? m(errorLabel) : gt`Voice input failed`}
       </SharedTooltipTrigger>
       {props.errorAction ? (
-        <Button
-          type="button"
-          size={compact ? "xs-pill" : "sm-pill"}
-          variant="outline"
-          aria-label={action.label}
-          disabled={props.disabled}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={() => {
-            if (openSettings) {
-              props.onDismiss();
-              void navigate({ to: "/settings/voice" });
-            } else {
-              props.onRetry();
+        <>
+          <Button
+            type="button"
+            size={compact ? "xs-pill" : "sm-pill"}
+            variant="secondary"
+            aria-label={action.label}
+            disabled={props.disabled}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={runAction}
+            className="ms-auto @max-md/composer-footer:hidden"
+          >
+            {action.text}
+          </Button>
+          {/* A narrow composer keeps the action as its icon, so the capsule leaves the model picker room. */}
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size={compact ? "icon-xs-pill" : "icon-sm-pill"}
+                variant="secondary"
+                aria-label={action.label}
+                disabled={props.disabled}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={runAction}
+                className="ms-auto hidden @max-md/composer-footer:inline-flex"
+              />
             }
-          }}
-          className="ms-auto shrink-0"
-        >
-          {action.text}
-        </Button>
-      ) : (
-        <span aria-hidden className="w-1.5 shrink-0" />
+            label={action.label}
+          >
+            <ActionIcon />
+          </SharedTooltipTrigger>
+        </>
+      ) : null}
+      {/* Silence is not a failure: its note clears itself, so it needs no dismiss. */}
+      {quiet ? null : (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size={compact ? "icon-xs-pill" : "icon-sm-pill"}
+              variant="ghost"
+              aria-label={gt`Dismiss voice input error`}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={props.onDismiss}
+              className={cn("shrink-0", !props.errorAction && "ms-auto")}
+            >
+              <XIcon />
+            </Button>
+          }
+          label={
+            props.cancelShortcutLabel
+              ? gt`Dismiss (${{ shortcut: props.cancelShortcutLabel }})`
+              : gt`Dismiss`
+          }
+        />
       )}
+      {quiet && !props.errorAction ? <span aria-hidden className="w-1.5 shrink-0" /> : null}
     </VoiceInputPill>
   );
 }
