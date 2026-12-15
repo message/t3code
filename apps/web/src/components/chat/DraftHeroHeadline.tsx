@@ -440,15 +440,13 @@ function DraftHeroProjectPicker({
               // A combobox is named only by attributes, never by the project name inside it.
               aria-label={triggerLabel}
               data-draft-project-trigger=""
-              className="pointer-events-auto min-w-0 max-w-full align-baseline"
+              className="group/underline pointer-events-auto min-w-0 max-w-full align-baseline"
             />
           }
         >
           <span className="relative block min-w-0">
             <DraftProjectName value={triggerLabel} singleLine />
-            {resolvedProjectTitle && !isScratchDraft ? (
-              <DraftSketchUnderline className={underlineClassName} />
-            ) : null}
+            <DraftSketchUnderline className={underlineClassName} />
           </span>
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (
