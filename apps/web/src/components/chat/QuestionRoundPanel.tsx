@@ -219,7 +219,7 @@ export function QuestionRoundPanel({
                 className="min-w-0 text-start font-medium text-foreground text-sm wrap-anywhere"
                 dir={textDirection(question.title)}
               >
-                {question.title}
+                {question.label} - {question.title}
               </span>
             </ComposerBanner.Content>
             <ComposerBanner.Actions className="gap-0">
