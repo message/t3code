@@ -51,26 +51,55 @@ export function VoiceInputPill({
   children,
   tone = "default",
   size = "default",
+  fit = false,
+  bare = false,
 }: {
   children: ReactNode;
   tone?: "default" | "error";
   size?: "default" | "compact" | undefined;
+  /** Holds its full width, so the row's other controls narrow around it instead. */
+  fit?: boolean | undefined;
+  /** No capsule yet: the mic at rest keeps its DOM node, and its focus, when the capsule grows around it. */
+  bare?: boolean | undefined;
 }) {
   return (
     <div
       data-slot="voice-input-pill"
       className={cn(
-        "flex min-w-0 items-center gap-1.5 rounded-full p-0.5 ring-1 ring-inset",
-        size === "compact"
-          ? // Phones give the capsule its own row so the field's buttons stay together below it.
-            "h-7 max-sm:order-first max-sm:basis-full sm:h-6"
-          : "h-9 max-w-fit grow-[1.5] basis-0 sm:h-8",
-        tone === "error"
-          ? "bg-destructive/6 text-destructive ring-destructive/24"
-          : "bg-muted/48 ring-border",
+        bare && "flex shrink-0 items-center",
+        !bare &&
+          cn(
+            "flex items-center gap-1 rounded-full p-0.5 whitespace-nowrap ring-1 ring-inset",
+            fit ? "shrink-0" : "min-w-0",
+            size === "compact"
+              ? // Phones give the capsule its own row so the field's buttons stay together below it.
+                "h-7 max-sm:order-first max-sm:basis-full sm:h-6"
+              : cn("h-9 sm:h-8", !fit && "max-w-fit grow-[1.5] basis-0"),
+            tone === "error"
+              ? "bg-destructive/6 text-destructive ring-destructive/24"
+              : "bg-muted/48 ring-border",
+          ),
       )}
     >
       {children}
     </div>
+  );
+}
+
+/** A leading glyph in a button-sized cell, so the capsule's edge sits as far from it as from its trailing button. */
+export function VoiceInputPillSlot(props: {
+  children: ReactNode;
+  size?: "default" | "compact" | undefined;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center",
+        props.size === "compact" ? "size-6 sm:size-5" : "size-8 sm:size-7",
+      )}
+    >
+      {props.children}
+    </span>
   );
 }

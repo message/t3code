@@ -96,7 +96,7 @@ import {
   useState,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import {
   clampCollapsedComposerCursor,
   type ComposerTrigger,
@@ -184,11 +184,7 @@ import {
   useEnvironmentSpeechInput,
   type VoiceInputPersistentDraft,
 } from "../../speech/useEnvironmentSpeechInput";
-import {
-  ComposerDictationLevelPill,
-  ComposerSpeechControls,
-  ComposerSpeechNotice,
-} from "./ComposerSpeechButton";
+import { ComposerSpeechControls } from "./ComposerSpeechButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -494,8 +490,6 @@ export interface ChatComposerProps {
   isPreparingWorktree: boolean;
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
-  /** The Scroll to end button is showing just above the composer, where the level pill floats. */
-  scrollToEndShown?: boolean;
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -2399,69 +2393,34 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ...(backgroundThread ? { targetRef: composerFormRef } : {}),
     spaceTarget: composerFormRef,
   });
-  const dictationLevelFloats =
-    speechInput.state.phase === "recording" || speechInput.state.phase === "transcribing";
-  // The stack holds this form and the cards a parent renders above it, so the meter clears them all.
-  const [dictationPillHost, setDictationPillHost] = useState<HTMLElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the composer stack a parent renders, in the DOM
-  useLayoutEffect(() => {
-    setDictationPillHost(
-      dictationLevelFloats
-        ? (composerFormRef.current?.closest<HTMLElement>('[data-chat-composer-stack="true"]') ??
-            null)
-        : null,
-    );
-  }, [dictationLevelFloats]);
-  const dictationPill = dictationLevelFloats ? (
-    <div
-      data-chat-composer-dictation-pill="true"
-      className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-full z-20 flex justify-center",
-        // Both sit centered above the composer, so the pill moves above the button.
-        props.scrollToEndShown && !composerSuggestionsVisible ? "mb-12" : "mb-2",
-      )}
-    >
-      <ComposerDictationLevelPill
-        ownerKey={questionAttachmentTarget ?? composerDraftTargetKey}
-        live={speechInput.state.phase === "recording"}
-      />
-    </div>
-  ) : null;
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
+  const voiceCapsuleShown =
+    (speechDownload !== null && !speechInput.rawAudio) ||
+    (speechInput.state.phase !== "idle" && speechInput.state.phase !== "preparing");
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
-      <>
-        <ComposerSpeechNotice
-          state={speechInput.state}
-          download={speechDownload}
-          disabled={
+      <ComposerSpeechControls
+        capsule={{
+          ownerKey: questionAttachmentTarget ?? composerDraftTargetKey,
+          retryDisabled:
             dictationDisabled ||
-            (!speechInput.available && speechInput.state.errorAction !== "settings")
-          }
-          onStart={() => void speechInput.start()}
-          onCancel={() => speechInput.cancel()}
-          onCancelDownload={() => void speechInput.setup.cancelDownload()}
-          onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-        />
-        {showMic ? (
-          <ComposerSpeechControls
-            floatingStatus
-            download={speechDownload}
-            state={speechInput.state}
-            shortcutLabel={dictationShortcutLabel}
-            holdsSpace
-            rawAudio={speechInput.rawAudio}
-            disabled={dictationDisabled || speechInput.busyElsewhere}
-            onStart={() => void speechInput.start()}
-            onPrewarm={speechInput.prewarm}
-            onStop={() => void speechInput.stop()}
-            onCancel={() => speechInput.cancel()}
-            onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-          />
-        ) : null}
-      </>
+            (!speechInput.available && speechInput.state.errorAction !== "settings"),
+          onCancelDownload: () => void speechInput.setup.cancelDownload(),
+        }}
+        download={speechDownload}
+        state={speechInput.state}
+        shortcutLabel={dictationShortcutLabel}
+        holdsSpace
+        rawAudio={speechInput.rawAudio}
+        disabled={dictationDisabled || speechInput.busyElsewhere}
+        onStart={() => void speechInput.start()}
+        onPrewarm={speechInput.prewarm}
+        onStop={() => void speechInput.stop()}
+        onCancel={() => speechInput.cancel()}
+        onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+      />
     ) : null;
 
   const resolveActiveComposerTrigger = (): {
@@ -4567,12 +4526,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
     >
-      {dictationPill === null || composerSuggestionsVisible ? null : dictationPillHost ? (
-        createPortal(dictationPill, dictationPillHost)
-      ) : (
-        // Zero height, so the composer and its banners keep their place under the floating meter.
-        <div className="relative">{dictationPill}</div>
-      )}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
@@ -4769,7 +4722,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 open={composerSuggestionsVisible}
                 anchor={composerMenuAnchor}
               >
-                {dictationPill}
                 <ComposerCommandMenu
                   listId={composerSuggestionListId}
                   items={composerMenuItems}
@@ -4942,7 +4894,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <div
                 data-chat-composer-footer="true"
                 className={cn(
-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                  "@container/composer-footer flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
                   pendingUserInputs.length > 0 && "pt-2",
                   showMobilePendingAnswerActions &&
                     speechInput.state.phase === "idle" &&
@@ -4962,7 +4914,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
-                    className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
+                    className={cn(
+                      "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
+                      // The voice capsule cannot shrink; on a phone the model picker yields to it.
+                      voiceCapsuleShown && "@max-[22rem]/composer-footer:hidden",
+                    )}
                   >
                     {composerControls}
                   </div>
