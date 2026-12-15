@@ -12,6 +12,7 @@ import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/envir
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
 import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import type { ProjectFaviconTarget } from "@t3tools/client-runtime/project-favicon-cache";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
@@ -60,7 +61,9 @@ import { InlineButton } from "../ui/button";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { deriveProjectIdentity } from "../../projectIdentity";
 import { DraftProjectName } from "./DraftProjectName";
+import { projectFaviconUrlAtom } from "~/state/assets";
 import { DraftSketchUnderline } from "./DraftSketchUnderline";
+import { useFaviconAccent } from "./useFaviconAccent";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
 
@@ -196,6 +199,15 @@ export function DraftHeroHeadline({
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
       activeProjectKey={activeProjectKey}
+      faviconTarget={
+        activeProject && !isScratchDraft && !accentIcon
+          ? {
+              environmentId: activeProject.environmentId,
+              cwd: activeProject.workspaceRoot,
+              faviconPath: activeProject.faviconPath,
+            }
+          : null
+      }
       underlineClassName={projectIconColorClassName(
         accentIcon && accentIcon.kind !== "emoji"
           ? accentIcon.color
@@ -292,11 +304,25 @@ export function DraftHeroHeadline({
   );
 }
 
+// A project without an explicit icon shows its favicon, so the underline takes that image's colour;
+// the hash colour in `className` stays as the fallback for grey, blank or unreadable icons.
+function FaviconSketchUnderline({
+  target,
+  className,
+}: {
+  readonly target: ProjectFaviconTarget;
+  readonly className: string;
+}) {
+  const src = useAtomValue(projectFaviconUrlAtom(target));
+  return <DraftSketchUnderline className={className} color={useFaviconAccent(src)} />;
+}
+
 function DraftHeroProjectPicker({
   pickableGroups,
   activeProjectRef,
   activeProjectKey,
   underlineClassName,
+  faviconTarget,
   resolvedProjectTitle,
   isScratchDraft,
   showProjectEnvironments,
@@ -311,6 +337,7 @@ function DraftHeroProjectPicker({
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectKey: string;
   readonly underlineClassName: string;
+  readonly faviconTarget: ProjectFaviconTarget | null;
   readonly resolvedProjectTitle: string | null;
   readonly isScratchDraft: boolean;
   readonly showProjectEnvironments: boolean;
@@ -446,7 +473,11 @@ function DraftHeroProjectPicker({
         >
           <span className="relative block min-w-0">
             <DraftProjectName value={triggerLabel} singleLine />
-            <DraftSketchUnderline className={underlineClassName} />
+            {faviconTarget ? (
+              <FaviconSketchUnderline target={faviconTarget} className={underlineClassName} />
+            ) : (
+              <DraftSketchUnderline className={underlineClassName} />
+            )}
           </span>
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (
