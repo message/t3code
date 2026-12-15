@@ -1,7 +1,7 @@
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { CheckIcon, MinusIcon } from "lucide-react";
-import { useState } from "react";
+import { CheckIcon, ChevronDownIcon, MinusIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
@@ -10,6 +10,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Textarea } from "../ui/textarea";
 import { ComposerBanner } from "./ComposerBanner";
@@ -48,6 +49,20 @@ export function QuestionRoundPanel({
   // "Other" is picked like an option: its index is the one after the last option.
   const picksOf = ({ label, recommended }: RoundQuestion) => picks[label] ?? recommended;
   const draftKey = (of: RoundQuestion) => `${of.label}:${picksOf(of).join()}`;
+  // Questions can be answered in any order; one with an open edit is not answered yet.
+  const settled = questions.filter((of) => answers[of.label] && drafts[draftKey(of)] === undefined);
+  const open = (of: RoundQuestion) => update(messageId, { index: questions.indexOf(of) });
+  // The other open questions, starting after this one; the footer shows the first few.
+  const rest = [...questions.slice(index + 1), ...questions.slice(0, index)].filter(
+    (of) => !settled.includes(of),
+  );
+  const next = rest.slice(0, 3);
+  const statusIcon = (of: RoundQuestion) =>
+    answers[of.label]?.kind === "skip" ? (
+      <MinusIcon aria-label={gt`Skipped`} />
+    ) : (
+      <CheckIcon aria-label={gt`Answered`} className="text-success-beside-primary" />
+    );
   const picked = picksOf(question);
   const multiple = progress.multiple[question.label] ?? question.recommended.length > 1;
   const other = question.options.length;
@@ -100,10 +115,7 @@ export function QuestionRoundPanel({
   const choose = async (next: RoundAnswer) => {
     if (locked || (incomplete && next.kind !== "skip")) return;
     const nextAnswers = { ...answers, [question.label]: next };
-    // Questions can be answered in any order; one with an open edit is not answered yet.
-    const nextOpen = [...questions.slice(index + 1), ...questions.slice(0, index)].find(
-      (other) => !nextAnswers[other.label] || otherDrafts[draftKey(other)] !== undefined,
-    );
+    const nextOpen = rest[0];
     update(messageId, {
       answers: nextAnswers,
       drafts: otherDrafts,
@@ -332,35 +344,57 @@ export function QuestionRoundPanel({
               </ComposerBanner.Body>
             </ComposerBanner.Scroll>
             <div className="flex flex-wrap items-center justify-between gap-1.5 px-6 pt-2 pb-2.5 sm:px-5.5">
-              <div className="flex flex-wrap items-center gap-0.5">
-                {questions.length > 1
-                  ? questions.map(({ label, title }, position) => {
-                      const kind = answers[label]?.kind;
-                      const status =
-                        kind === undefined ? "" : kind === "skip" ? gt`Skipped` : gt`Answered`;
-                      return (
+              {questions.length > 1 ? (
+                <div className="flex min-w-0 items-center gap-0.5">
+                  <Menu>
+                    <MenuTrigger
+                      disabled={sending}
+                      render={
                         <Button
-                          key={label}
                           type="button"
                           size="xs"
-                          variant={position === index ? "secondary" : "ghost-muted"}
-                          aria-current={position === index ? "step" : undefined}
-                          aria-label={[`${label}. ${title}`, status].filter(Boolean).join(", ")}
-                          title={title}
-                          disabled={sending}
-                          onClick={() => update(messageId, { index: position })}
-                        >
-                          {label}
-                          {kind === undefined ? null : kind === "skip" ? (
-                            <MinusIcon />
-                          ) : (
-                            <CheckIcon className="text-success-beside-primary" />
-                          )}
-                        </Button>
-                      );
-                    })
-                  : null}
-              </div>
+                          variant="ghost-muted"
+                          aria-label={gt`All questions`}
+                          title={gt`All questions`}
+                        />
+                      }
+                    >
+                      <span className="sm:hidden">{question.label}</span>
+                      <CheckIcon className="text-success-beside-primary max-sm:hidden" />
+                      <span className="max-sm:hidden">
+                        {settled.length}/{questions.length}
+                      </span>
+                      <ChevronDownIcon />
+                    </MenuTrigger>
+                    <QuestionMenuPopup>
+                      {questions.map((of) => (
+                        <MenuItem key={of.label} onClick={() => open(of)}>
+                          <span className="flex size-4 shrink-0 items-center">
+                            {settled.includes(of) ? statusIcon(of) : null}
+                          </span>
+                          <QuestionMenuLabel question={of} current={of === question} />
+                        </MenuItem>
+                      ))}
+                    </QuestionMenuPopup>
+                  </Menu>
+                  {[question, ...next].map((of) => (
+                    <Button
+                      key={of.label}
+                      type="button"
+                      size="xs"
+                      variant={of === question ? "secondary" : "ghost-muted"}
+                      className="max-sm:hidden"
+                      aria-current={of === question ? "step" : undefined}
+                      aria-label={`${of.label}. ${of.title}`}
+                      title={of.title}
+                      disabled={sending}
+                      onClick={() => open(of)}
+                    >
+                      {of.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               <div className="ms-auto flex items-center gap-1.5">
                 {draft === undefined ? (
                   <>
@@ -419,5 +453,36 @@ export function QuestionRoundPanel({
         </Collapsible>
       </ComposerBanner.Root>
     </ComposerBanner.Attachment>
+  );
+}
+
+function QuestionMenuPopup({ children }: { readonly children: ReactNode }) {
+  return (
+    <MenuPopup align="start" side="top" className="max-w-sm">
+      <div className="max-h-72 overflow-y-auto">{children}</div>
+    </MenuPopup>
+  );
+}
+
+function QuestionMenuLabel({
+  question,
+  current,
+}: {
+  readonly question: RoundQuestion;
+  readonly current: boolean;
+}) {
+  return (
+    <>
+      <span className="shrink-0 text-secondary-label">{question.label}</span>
+      <span
+        // Opening the menu scrolls the current question into view.
+        ref={current ? (element) => element?.scrollIntoView({ block: "nearest" }) : undefined}
+        aria-current={current ? "step" : undefined}
+        className={cn("min-w-0 truncate", current && "font-semibold")}
+        dir={textDirection(question.title)}
+      >
+        {question.title}
+      </span>
+    </>
   );
 }
