@@ -27,6 +27,8 @@ export function useTextFieldSpeech(input: {
   readonly textareaRef: RefObject<HTMLTextAreaElement | null>;
   readonly onTextChange: (text: string) => void;
   readonly disabled?: boolean | undefined;
+  /** Holding Space in the field records until release; a tap still types a space. */
+  readonly holdSpace?: boolean | undefined;
 }) {
   const latest = useRef(input);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed field callbacks to the asynchronous recording controller
@@ -68,6 +70,7 @@ export function useTextFieldSpeech(input: {
     terminalOpen: false,
     modelPickerOpen: false,
     targetRef: input.textareaRef,
+    spaceField: input.holdSpace ? input.textareaRef : undefined,
   });
   return { ...speech, ownerKey: input.ownerKey, shortcutLabel };
 }

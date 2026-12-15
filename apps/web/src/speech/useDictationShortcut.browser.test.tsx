@@ -17,12 +17,14 @@ function Probe({
   subscribeKeys,
   onSubmitKey,
   spaceTarget,
+  spaceField,
 }: {
   speech: ShortcutInput["speech"];
   targetRef?: RefObject<HTMLElement | null>;
   subscribeKeys?: ShortcutInput["subscribeKeys"];
   onSubmitKey?: (event: KeyboardEvent) => void;
   spaceTarget?: RefObject<HTMLElement | null>;
+  spaceField?: RefObject<HTMLTextAreaElement | null>;
 }) {
   useDictationSubmissionShortcut({
     enabled: !!onSubmitKey,
@@ -37,6 +39,7 @@ function Probe({
     ...(targetRef ? { targetRef } : {}),
     ...(subscribeKeys ? { subscribeKeys, ownsFocus: () => true } : {}),
     spaceTarget,
+    spaceField,
   });
   return null;
 }
@@ -264,4 +267,43 @@ it("records while Space is held in the draft, and a tap or a focus change record
   space("keydown");
   space("keyup");
   expect(editor.textContent).toMatch(/^\s$/);
+});
+
+it("records while Space is held in a plain textarea, and a tap or a filled draft still types", async () => {
+  using _timers = fakeTimers();
+  const speech = actions(true, "toggle");
+  const fieldRef = createRef<HTMLTextAreaElement>();
+  await using screen = await render(
+    <>
+      <Probe speech={speech} spaceField={fieldRef} />
+      <textarea ref={fieldRef} aria-label="Answer" />
+    </>,
+  );
+  const field = screen.getByRole("textbox", { name: "Answer" }).element() as HTMLTextAreaElement;
+  const space = (type: "keydown" | "keyup", repeat = false) =>
+    field.dispatchEvent(
+      new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true, cancelable: true, repeat }),
+    );
+  field.focus();
+  expect(space("keydown")).toBe(false);
+  space("keyup");
+  vi.runAllTimers();
+  expect(speech.start).not.toHaveBeenCalled();
+
+  space("keydown");
+  vi.runAllTimers();
+  expect(speech.start).toHaveBeenCalledOnce();
+  space("keyup");
+  await speech.start.mock.results[0]?.value;
+  expect(speech.stop).toHaveBeenCalledOnce();
+
+  // A filled draft types the first space; a selected draft keeps its text through the hold.
+  field.value = "Fix the build";
+  expect(space("keydown")).toBe(true);
+  space("keyup");
+  field.select();
+  expect(space("keydown")).toBe(false);
+  vi.runAllTimers();
+  space("keyup");
+  expect(field.value).toBe("Fix the build");
 });

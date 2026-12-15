@@ -49,6 +49,8 @@ type ShortcutInput = {
   subscribeKeys?: (handlers: DictationKeyHandlers) => () => void;
   /** Space held in this form's editor records until release; a tap still types. */
   spaceTarget?: RefObject<HTMLElement | null> | undefined;
+  /** Space held in this plain textarea records until release; a tap still types. */
+  spaceField?: RefObject<HTMLTextAreaElement | null> | undefined;
 };
 
 // Several editors can bind the chord; the busy one, then the focused one, then the untargeted one wins.
@@ -143,9 +145,13 @@ function cancelHold() {
   press?.recording.cancel();
 }
 
-function spaceHoldEditor(event: KeyboardEvent) {
+function spaceHoldEditor(
+  event: KeyboardEvent,
+  field: RefObject<HTMLTextAreaElement | null> | undefined,
+) {
   if (event.code !== "Space" || event.defaultPrevented || event.isComposing) return null;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (field) return event.target === field.current ? field.current : null;
   return isElementOfAnyWindow(event.target)
     ? event.target.closest('[data-testid="composer-editor"]')
     : null;
@@ -257,10 +263,14 @@ export function useDictationShortcut(input: ShortcutInput) {
   }, [mode, subscribeKeys, view]);
 
   const spaceTarget = input.spaceTarget;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the composer form's Space listener and drops a pending hold on unmount
+  const spaceField = input.spaceField;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the Space-hold listener (composer form or plain textarea) and drops a pending hold on unmount
   useEffect(() => {
     const form = spaceTarget?.current;
-    if (!form) return;
+    // A textarea may unmount and remount while it is the field, so its keys are filtered on the window.
+    const host: EventTarget | null | undefined = spaceField ? view : form;
+    if (!host) return;
+    const doc = form?.ownerDocument ?? view.document;
     let timer: number | undefined;
     // A press over a selection is held back; a tap then replaces it as typing would, in that editor only.
     let typeOnReleaseIn: Element | undefined;
@@ -272,8 +282,8 @@ export function useDictationShortcut(input: ShortcutInput) {
       view.removeEventListener("blur", clearTimer);
     };
     const typeHeldBackSpace = () => {
-      if (timer !== undefined && typeOnReleaseIn?.contains(form.ownerDocument.activeElement)) {
-        form.ownerDocument.execCommand("insertText", false, " ");
+      if (timer !== undefined && typeOnReleaseIn?.contains(doc.activeElement)) {
+        doc.execCommand("insertText", false, " ");
       }
       clearTimer();
     };
@@ -281,7 +291,7 @@ export function useDictationShortcut(input: ShortcutInput) {
       if (event.code === "Space") typeHeldBackSpace();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      const editor = spaceHoldEditor(event);
+      const editor = spaceHoldEditor(event, spaceField);
       if (!editor) {
         // Another key while Space is down is typing, not a hold.
         if (event.code !== "Space") typeHeldBackSpace();
@@ -293,8 +303,12 @@ export function useDictationShortcut(input: ShortcutInput) {
       const pending = timer !== undefined;
       // A filled draft keeps the first space as the gap before the transcript; an empty one stays
       // empty, and a selection is never replaced before the hold is known. Repeats are swallowed.
-      const selected = !view.getSelection()?.isCollapsed;
-      if (event.repeat || pending || held !== null || !idle || !editor.textContent || selected) {
+      const textarea = spaceField && editor === spaceField.current ? spaceField.current : null;
+      const selected = textarea
+        ? textarea.selectionStart !== textarea.selectionEnd
+        : !view.getSelection()?.isCollapsed;
+      const empty = !(textarea ? textarea.value : editor.textContent);
+      if (event.repeat || pending || held !== null || !idle || empty || selected) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -307,7 +321,7 @@ export function useDictationShortcut(input: ShortcutInput) {
         const latest = current.current;
         if (latest.disabled || !latest.speech.available) return;
         if ([...(targetsByWindow.get(view)?.values() ?? [])].some(isBusy)) return;
-        if (!editor.contains(form.ownerDocument.activeElement)) return;
+        if (!editor.contains(doc.activeElement)) return;
         holdGeneration += 1;
         beginHold({
           view,
@@ -321,12 +335,12 @@ export function useDictationShortcut(input: ShortcutInput) {
         });
       }, SPACE_HOLD_MS);
     };
-    form.addEventListener("keydown", onKeyDown, true);
+    host.addEventListener("keydown", onKeyDown as EventListener, true);
     return () => {
-      form.removeEventListener("keydown", onKeyDown, true);
+      host.removeEventListener("keydown", onKeyDown as EventListener, true);
       clearTimer();
     };
-  }, [spaceTarget, view]);
+  }, [spaceTarget, spaceField, view]);
 
   return shortcutLabelForCommand(input.keybindings, "composer.dictation", {
     context: { terminalFocus: false, terminalOpen: input.terminalOpen },
