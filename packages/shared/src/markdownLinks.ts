@@ -316,6 +316,19 @@ export function inlineCodeFilePathCandidate(codeText: string): string | null {
   return candidate;
 }
 
+const BARE_FILE_NAME_PATTERN = /^[\p{L}\p{M}\p{N}._$+()[\]-]*\.[A-Za-z0-9_-]+$/u;
+
+/**
+ * Inline code shaped like a lone file name (`AGENTS.md`). `inlineCodeFilePathCandidate` keeps
+ * these as plain code because the shape alone also fits `Next.js`; a renderer links one only
+ * after finding that file in the workspace.
+ */
+export function bareInlineCodeFileName(codeText: string): string | null {
+  const name = codeText.trim();
+  if (!BARE_FILE_NAME_PATTERN.test(name) || VERSION_SUFFIX_PATTERN.test(name)) return null;
+  return looksLikeHostname(name, false) ? null : name;
+}
+
 export function safeDecodeURIComponent(value: string): string {
   try {
     return decodeURIComponent(value);

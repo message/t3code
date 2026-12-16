@@ -4,6 +4,7 @@ import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { clientHostEnvironmentAtom } from "../state/clientHostEnvironment";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
 import {
+  bareInlineCodeFileName,
   isMarkdownFileLinkLabel,
   isWindowsDrivePathHref,
   shouldRenderMarkdownImageAsFileLink,
@@ -138,6 +139,7 @@ import { useDiffThemeName } from "../lib/diffRendering";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useClientSettings } from "../hooks/useSettings";
+import { lookupBareFileName, peekBareFileName } from "../bareFileNameLookup";
 import { chatMarkdownClipboardPayload } from "../markdown-clipboard";
 import {
   isLocalEditorFileHref,
@@ -1219,6 +1221,7 @@ function useChatMarkdownState(
     environmentId,
     expandMedia,
     fileLinkChip,
+    findWorkspaceFileMatch,
     sourceControlMedia,
     sourceControlMediaRepository,
     renderContextReference,
@@ -1309,6 +1312,7 @@ function MarkdownCode({
     homeDirectory,
     imageBaseDir,
     inlineCodeFileLinkMetaByText,
+    environmentId,
     fileLinkChip,
     windowsDrivePaths,
   } = use(ChatMarkdownRendererContext);
@@ -1330,9 +1334,70 @@ function MarkdownCode({
         inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
       );
     }
+    const bareName = bareInlineCodeFileName(codeText);
+    if (bareName !== null && cwd && environmentId !== null) {
+      return (
+        <BareFileNameCode
+          name={bareName}
+          codeText={codeText}
+          cwd={cwd}
+          environmentId={environmentId}
+          codeProps={props}
+          className={className}
+        >
+          {children}
+        </BareFileNameCode>
+      );
+    }
   }
   return (
     <code {...props} className={className}>
+      {children}
+    </code>
+  );
+}
+
+// `AGENTS.md` alone is also the shape of `Next.js`, so the name stays code until the workspace has it.
+function BareFileNameCode({
+  name,
+  codeText,
+  cwd,
+  environmentId,
+  codeProps,
+  className,
+  children,
+}: {
+  name: string;
+  codeText: string;
+  cwd: string;
+  environmentId: string;
+  codeProps: ComponentProps<"code">;
+  className: string | undefined;
+  children: ReactNode;
+}) {
+  const { homeDirectory, imageBaseDir, fileLinkChip, findWorkspaceFileMatch } = use(
+    ChatMarkdownRendererContext,
+  );
+  const meta = resolveMarkdownFileLinkMeta(name, cwd, imageBaseDir ?? cwd, homeDirectory);
+  const key = `${environmentId}\u0000${cwd}\u0000${name}`;
+  const [lookedUp, setLookedUp] = useState<{ key: string; found: boolean } | null>(null);
+  const found = peekBareFileName(key) ?? (lookedUp?.key === key && lookedUp.found);
+  const lookupMeta = meta?.workspaceLookupPath ? meta : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the workspace file index lives on the server
+  useEffect(() => {
+    if (!lookupMeta) return;
+    let current = true;
+    void lookupBareFileName(key, () => findWorkspaceFileMatch(lookupMeta)).then((result) => {
+      if (current) setLookedUp({ key, found: result });
+    });
+    return () => {
+      current = false;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the lookup is rebuilt every render; the key names it.
+  }, [key]);
+  if (found && meta) return fileLinkChip(meta, `\`${codeText}\``, true, name);
+  return (
+    <code {...codeProps} className={className}>
       {children}
     </code>
   );
@@ -2290,6 +2355,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
   if (cached) return cached;
   const {
     cwd,
+    environmentId,
     headingLevelOffset,
     homeDirectory,
     imageBaseDir,
@@ -2300,6 +2366,8 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
   const options: MarkdownIslandOptions = {
     components: CHAT_MARKDOWN_COMPONENTS,
     variant: String(headingLevelOffset),
+    // Only nodes this returns true for reach CHAT_MARKDOWN_COMPONENTS; the rest is static HTML.
+    // A component override that must run for a node needs a matching case here.
     isIsland: (node) => {
       switch (node.tagName) {
         case "a":
@@ -2320,7 +2388,9 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           return (
             (inlineCodeFileLinkMetaByText.get(codeText.trim()) ??
               resolveInlineCodeFileLinkMeta(codeText, cwd, imageBaseDir ?? cwd, homeDirectory)) !=
-            null
+              null ||
+            // A bare name needs MarkdownCode to look for the file before it can link.
+            (Boolean(cwd) && environmentId !== null && bareInlineCodeFileName(codeText) !== null)
           );
         }
         case "p":

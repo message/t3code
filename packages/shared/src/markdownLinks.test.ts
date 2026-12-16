@@ -9,6 +9,7 @@ import {
 import {
   INLINE_CODE_FILE_LINK_REGEX,
   absoluteFilePathMatches,
+  bareInlineCodeFileName,
   inlineCodeFilePathCandidate,
   isMarkdownFileLinkLabel,
   parseMarkdownFileLink,
@@ -58,6 +59,20 @@ describe("inlineCodeFilePathCandidate", () => {
     ["/home/u/a.ts#L12", "/home/u/a.ts#L12"],
   ])("distinguishes file paths from code and hostnames in %s", (source, candidate) => {
     expect(inlineCodeFilePathCandidate(source)).toBe(candidate);
+  });
+});
+
+describe("bareInlineCodeFileName", () => {
+  it("accepts a lone file name and rejects hosts, versions and non-names", () => {
+    expect(bareInlineCodeFileName(" AGENTS.md ")).toBe("AGENTS.md");
+    expect(bareInlineCodeFileName("useFoo.browser.test.tsx")).toBe("useFoo.browser.test.tsx");
+    expect(bareInlineCodeFileName(".env")).toBe(".env");
+    expect(bareInlineCodeFileName("example.com")).toBeNull();
+    expect(bareInlineCodeFileName("v1.2")).toBeNull();
+    expect(bareInlineCodeFileName("src/a.ts")).toBeNull();
+    expect(bareInlineCodeFileName("a.ts:10")).toBeNull();
+    expect(bareInlineCodeFileName("foo bar.ts")).toBeNull();
+    expect(bareInlineCodeFileName("Makefile")).toBeNull();
   });
 });
 
