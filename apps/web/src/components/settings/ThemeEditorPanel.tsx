@@ -365,6 +365,8 @@ function retireMergedTheme(retired: ThemeDefinition, mergeTarget: ThemeDefinitio
   }
 }
 
+const HighlightMode = Schema.Literals(["dim", "tint", "off"]);
+
 export function ThemeEditorPanel({
   open,
   onOpenChange,
@@ -410,11 +412,10 @@ export function ThemeEditorPanel({
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
   const [isInspecting, setIsInspecting] = useState(false);
-  const [showDim, setShowDim] = useLocalStorage("t3code:theme-inspector:dim", true, Schema.Boolean);
-  const [showTint, setShowTint] = useLocalStorage(
-    "t3code:theme-inspector:tint",
-    true,
-    Schema.Boolean,
+  const [highlightMode, setHighlightMode] = useLocalStorage(
+    "t3code:theme-inspector:highlight",
+    "dim",
+    HighlightMode,
   );
   const [selectedRole, setSelectedRole] = useState<ThemeColorRole | null>(null);
   const [usageCount, setUsageCount] = useState<number | null>(null);
@@ -608,13 +609,11 @@ export function ThemeEditorPanel({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the inspector overlays live outside React, so their CSS reads these root attributes
   useEffect(() => {
     const root = document.documentElement;
-    root.toggleAttribute("data-theme-inspector-no-dim", !showDim);
-    root.toggleAttribute("data-theme-inspector-no-tint", !showTint);
+    root.dataset.themeInspectorHighlight = highlightMode;
     return () => {
-      root.removeAttribute("data-theme-inspector-no-dim");
-      root.removeAttribute("data-theme-inspector-no-tint");
+      delete root.dataset.themeInspectorHighlight;
     };
-  }, [showDim, showTint]);
+  }, [highlightMode]);
 
   const clearInspectorSelection = () => {
     setSelectedRole(null);
@@ -1358,15 +1357,28 @@ export function ThemeEditorPanel({
 
       {isMinimized ? null : (
         <>
-          <div className="flex items-center gap-4 border-b border-border/70 px-3 py-1.5 text-xs text-muted-foreground">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <Switch checked={showDim} onCheckedChange={setShowDim} />
-              <T>Dim the rest of the app</T>
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <Switch checked={showTint} onCheckedChange={setShowTint} />
-              <T>Tint highlights</T>
-            </label>
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-3 py-1.5">
+            <span className="text-xs text-muted-foreground">
+              <T>Highlight usage</T>
+            </span>
+            <ToggleGroup
+              aria-label={gt`Highlight style`}
+              value={[highlightMode]}
+              onValueChange={(next) => {
+                const mode = next[0];
+                if (mode === "dim" || mode === "tint" || mode === "off") setHighlightMode(mode);
+              }}
+            >
+              <Toggle value="dim">
+                <T>Dim</T>
+              </Toggle>
+              <Toggle value="tint">
+                <T>Tint</T>
+              </Toggle>
+              <Toggle value="off">
+                <T>Off</T>
+              </Toggle>
+            </ToggleGroup>
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pl-3 pr-1.5">
             {renderNameField()}
