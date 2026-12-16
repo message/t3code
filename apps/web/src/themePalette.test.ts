@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  getStandardThemeColors,
   getThemeColorsForMode,
   getThemeModes,
   getCustomThemes,
@@ -15,6 +16,7 @@ import {
   serializeThemeFile,
   T3_CHAT_THEME,
   updateCustomTheme,
+  updateThemeColorFamily,
   CUSTOM_THEMES_STORAGE_KEY,
   createVividThemeColors,
   themeColorToHex,
@@ -158,6 +160,75 @@ describe("theme files", () => {
       expect(warnRed).toBeGreaterThan(warnBlue);
       expect(warnGreen).toBeGreaterThan(warnBlue);
     }
+  });
+
+  it("keeps inline code readable on its own fill and following the accent until set", () => {
+    for (const [appearance, canvas, accent] of [
+      ["light", "#f4f9f2", "#1d8a4e"],
+      ["dark", "#101a2c", "#4f8fe8"],
+    ] as const) {
+      const colors = createVividThemeColors(appearance, canvas, accent);
+      expect(contrastRatio(colors.inlineCode, colors.inlineCodeBackground)).toBeGreaterThanOrEqual(
+        7,
+      );
+
+      const recolored = updateThemeColorFamily(appearance, colors, "accent", "#c2571b");
+      expect(recolored.inlineCode).not.toBe(colors.inlineCode);
+      expect(recolored.inlineCodeBackground).not.toBe(colors.inlineCodeBackground);
+
+      const pinned = updateThemeColorFamily(appearance, colors, "inlineCode", "#000000");
+      const pinnedThenRecolored = updateThemeColorFamily(appearance, pinned, "accent", "#c2571b");
+      expect(pinnedThenRecolored.inlineCode).toBe(pinned.inlineCode);
+      expect(pinnedThenRecolored.inlineCodeBackground).not.toBe(pinned.inlineCodeBackground);
+    }
+  });
+
+  it("lets stock palettes follow the accent and canvas, and fills an imported text color", () => {
+    const stock = T3_CHAT_THEME.colors;
+    const recolored = updateThemeColorFamily("light", stock, "accent", "#c2571b");
+    expect(recolored.inlineCode).not.toBe(stock.inlineCode);
+    expect(recolored.inlineCodeBackground).not.toBe(stock.inlineCodeBackground);
+    const repainted = updateThemeColorFamily("light", stock, "canvas", "#f2f8ef");
+    expect(repainted.inlineCodeBackground).not.toBe(stock.inlineCodeBackground);
+
+    for (const appearance of ["light", "dark"] as const) {
+      const standard = getStandardThemeColors(appearance);
+      const first = updateThemeColorFamily(appearance, standard, "accent", "#c2571b80");
+      const second = updateThemeColorFamily(appearance, first, "accent", "#1d8a4e");
+      expect(first.inlineCode).not.toBe(standard.inlineCode);
+      expect(second.inlineCode).not.toBe(first.inlineCode);
+      expect(second.inlineCodeBackground).not.toBe(first.inlineCodeBackground);
+    }
+
+    const translucent = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Glass accent",
+      appearance: "light",
+      colors: { accent: "#c2571b80" },
+    }).colors;
+    const repaintedGlass = updateThemeColorFamily("light", translucent, "canvas", "#555555");
+    const recoloredGlass = updateThemeColorFamily("light", repaintedGlass, "accent", "#1d8a4e");
+    expect(recoloredGlass.inlineCode).not.toBe(repaintedGlass.inlineCode);
+    expect(updateThemeColorFamily("light", translucent, "accent", "#1d8a4e").inlineCode).not.toBe(
+      translucent.inlineCode,
+    );
+
+    const partial = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "White canvas",
+      appearance: "light",
+      colors: { canvas: "#ffffff" },
+    }).colors;
+    const partialRecolored = updateThemeColorFamily("light", partial, "accent", "#1d8a4e");
+    expect(partialRecolored.inlineCode).not.toBe(partial.inlineCode);
+
+    const imported = parseThemeFile({
+      version: THEME_FILE_VERSION,
+      name: "Green code",
+      appearance: "light",
+      colors: { canvas: "#ffffff", inlineCode: "#0a7a3c" },
+    });
+    expect(imported.colors.inlineCodeBackground).not.toBe(stock.inlineCodeBackground);
   });
 
   it("keeps optional light and dark palettes under one theme id", () => {

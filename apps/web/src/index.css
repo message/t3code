@@ -1304,7 +1304,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --sidebar-stage-fade: var(--sidebar);
   --code-background: color-mix(in srgb, var(--card) 90%, var(--background));
   --code-foreground: var(--foreground);
-  --inline-code: var(--update-foreground);
+  --inline-code: color-mix(in srgb, var(--update-foreground) 70%, var(--foreground));
+  --inline-code-background: color-mix(in srgb, var(--update-foreground) 9%, transparent);
   --quote: currentcolor;
   --terminal-background: var(--background);
   --terminal-foreground: var(--foreground);
@@ -1512,6 +1513,7 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --code-background: var(--app-theme-code-background);
   --code-foreground: var(--app-theme-code-foreground);
   --inline-code: var(--app-theme-inline-code);
+  --inline-code-background: var(--app-theme-inline-code-background);
   --quote: var(--app-theme-quote);
   --terminal-background: var(--app-theme-terminal-background);
   --terminal-foreground: var(--app-theme-terminal-foreground);
@@ -2357,23 +2359,21 @@ code {
   font-weight: 600;
 }
 
-/* Tinted with the theme's inline code color (the update foreground unless the
-   theme sets one). User bubbles sit on the action color, so they keep the
-   currentcolor chip. */
+/* A borderless pill, the shape of GitHub's branch name. The fill and text are
+   separate theme colors; both default to the accent. User bubbles sit on the
+   action color, so they keep the currentcolor chip. */
 .chat-markdown :not(pre) > code {
-  border: 1px solid color-mix(in srgb, var(--inline-code) 28%, transparent);
-  border-radius: 0.3rem;
+  border-radius: 0.375rem;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  background: color-mix(in srgb, var(--inline-code) 12%, transparent);
-  padding: 0.05em 0.35em;
+  background: var(--inline-code-background);
+  padding: 0.15em 0.45em;
   color: var(--inline-code);
   font-family: var(--font-mono);
   font-size: 0.85em;
 }
 
 .chat-markdown.user-message-markdown :not(pre) > code {
-  border-color: color-mix(in srgb, currentcolor 14%, transparent);
   background: color-mix(in srgb, currentcolor 6%, transparent);
   color: var(--contrast-message-foreground);
 }

@@ -180,6 +180,16 @@ function lenientThemeColorOverrides(
   return overrides;
 }
 
+function inlineCodeFillFor(canvas: string, inlineCode: string) {
+  return themeRgbToThemeColor(
+    mixThemeRgbColors(
+      parseThemeRgbColor(canvas, { r: 250, g: 245, b: 250 }),
+      parseThemeRgbColor(inlineCode, { r: 168, g: 67, b: 112 }),
+      0.14,
+    ),
+  );
+}
+
 /** Themes saved before these roles existed keep the colors they painted with. */
 function withLegacyRoleDefaults(
   base: ThemeColors,
@@ -187,11 +197,30 @@ function withLegacyRoleDefaults(
 ): ThemeColors {
   const colors = { ...base, ...overrides };
   const text = colors.text;
+  const inlineCode = overrides.inlineCode ?? colors.updateForeground;
   return {
     ...colors,
-    inlineCode: overrides.inlineCode ?? colors.updateForeground,
+    inlineCode,
+    inlineCodeBackground:
+      overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
   };
+}
+
+/** A theme file's inline code colors follow its own canvas and accent, or its text, not the stock palette's. */
+function withFileOverrides(
+  base: ThemeColors,
+  overrides: Partial<Record<ThemeColorRole, string>>,
+): ThemeColors {
+  const colors = { ...base, ...overrides };
+  if (overrides.inlineCodeBackground) return colors;
+  if (overrides.inlineCode) {
+    return {
+      ...colors,
+      inlineCodeBackground: inlineCodeFillFor(colors.canvas, overrides.inlineCode),
+    };
+  }
+  return { ...colors, ...deriveInlineCodeFor(colors) };
 }
 
 function parseStoredThemeColors(value: unknown, appearance: ThemeAppearance): ThemeColors | null {
@@ -505,12 +534,16 @@ function legacyThemeMode(theme: ThemePreference): ThemeAppearance | null {
 
 export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors {
   if (appearance === "dark") {
+    const dark = { ...T3_CODE_DARK_THEME_COLORS, canvas: "#000000" };
     return (standardDarkThemeColors ??= decodeThemeColors({
-      ...T3_CODE_DARK_THEME_COLORS,
-      canvas: "#000000",
+      ...dark,
+      ...deriveInlineCodeFor(dark),
     }));
   }
-  return (standardLightThemeColors ??= decodeThemeColors(T3_CODE_LIGHT_THEME_COLORS));
+  return (standardLightThemeColors ??= decodeThemeColors({
+    ...T3_CODE_LIGHT_THEME_COLORS,
+    ...deriveInlineCodeFor(T3_CODE_LIGHT_THEME_COLORS),
+  }));
 }
 
 // index.css paints the light bubble a step darker than the shared palette mobile uses.
@@ -654,6 +687,31 @@ function mixThemeRgbColors(
     g: base.g + (overlay.g - base.g) * amount,
     b: base.b + (overlay.b - base.b) * amount,
   };
+}
+
+/** A pale accent tint with the accent's own hue as text, dark enough to read on it. */
+function deriveInlineCode(canvas: ThemeRgbColor, accent: ThemeRgbColor) {
+  const dark = themeRelativeLuminance(canvas) < 0.179;
+  const background = mixThemeRgbColors(canvas, accent, dark ? 0.16 : 0.08);
+  return {
+    inlineCodeBackground: themeRgbToThemeColor(background),
+    inlineCode: themeOklchToThemeColor(
+      solveOklchLightness(themeRgbToOklch(accent), [background], 7, dark ? "lighter" : "darker"),
+    ),
+  };
+}
+
+/** The accent as it paints on `canvas`: a translucent accent mixes into the canvas. */
+function accentOnCanvas(accent: string, canvas: ThemeRgbColor): ThemeRgbColor {
+  const parsed = parseThemeColor(accent);
+  return parsed
+    ? mixThemeRgbColors(canvas, themeOklchToRgb(parsed.color), parsed.alpha)
+    : { r: 168, g: 67, b: 112 };
+}
+
+function deriveInlineCodeFor(colors: ThemeColors) {
+  const canvas = parseThemeRgbColor(colors.canvas, { r: 250, g: 245, b: 250 });
+  return deriveInlineCode(canvas, accentOnCanvas(colors.accent, canvas));
 }
 
 function themeRelativeLuminance(color: ThemeRgbColor): number {
@@ -1010,7 +1068,7 @@ export function createVividThemeColors(
     messageActionHover: themeColor(actionHover),
     codeBackground: themeColor(codeBackground),
     codeForeground: themeRgbToThemeColor(textRgb),
-    inlineCode: foregroundOn(themeOklchToRgb(updateSurface)),
+    ...deriveInlineCode(canvasRgb, accentRgb),
     quote: themeRgbToThemeColor(textRgb),
     searchMatchBackground: themeRgbToThemeColor(searchMatch),
     searchMatchForeground: themeRgbToThemeColor(readableThemeForeground(searchMatch)),
@@ -1097,6 +1155,31 @@ function getDefaultThemeColors(appearance: ThemeAppearance): ThemeColors {
   return appearance === "dark" ? T3_CHAT_THEME.variants!.dark! : T3_CHAT_THEME.colors;
 }
 
+/** Alpha and hex rounding make a derived color differ from its stored copy by a unit or two. */
+function isSameThemeColor(first: string, second: string) {
+  const a = parseThemeRgbColor(first, { r: 0, g: 0, b: 0 });
+  const b = parseThemeRgbColor(second, { r: 0, g: 0, b: 0 });
+  return Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 2;
+}
+
+/** Inline code follows the canvas and accent until the theme picks its own colors. */
+function followInlineCode(
+  colors: ThemeColors,
+  previous: { canvas: ThemeRgbColor; accent: ThemeRgbColor },
+  next: { canvas: ThemeRgbColor; accent: ThemeRgbColor },
+) {
+  const before = deriveInlineCode(previous.canvas, previous.accent);
+  const after = deriveInlineCode(next.canvas, next.accent);
+  return {
+    inlineCodeBackground: isSameThemeColor(colors.inlineCodeBackground, before.inlineCodeBackground)
+      ? after.inlineCodeBackground
+      : colors.inlineCodeBackground,
+    inlineCode: isSameThemeColor(colors.inlineCode, before.inlineCode)
+      ? after.inlineCode
+      : colors.inlineCode,
+  };
+}
+
 export function updateThemeColorFamily(
   appearance: ThemeAppearance,
   colors: ThemeColors,
@@ -1139,7 +1222,17 @@ export function updateThemeColorFamily(
 
   switch (role) {
     case "canvas":
-      return { ...colors, canvas: normalized, chrome: normalized, toolbar: normalized };
+      return {
+        ...colors,
+        canvas: normalized,
+        chrome: normalized,
+        toolbar: normalized,
+        ...followInlineCode(
+          colors,
+          { canvas, accent: accentOnCanvas(colors.accent, canvas) },
+          { canvas: selected, accent: accentOnCanvas(colors.accent, selected) },
+        ),
+      };
     case "surface":
     case "surfaceRaised":
     case "surfaceOverlay":
@@ -1196,9 +1289,11 @@ export function updateThemeColorFamily(
         focus: normalized,
         update: normalized,
         updateForeground,
-        // Inline code follows the accent until the theme picks its own color.
-        inlineCode:
-          colors.inlineCode === colors.updateForeground ? updateForeground : colors.inlineCode,
+        ...followInlineCode(
+          colors,
+          { canvas, accent: accentOnCanvas(colors.accent, canvas) },
+          { canvas, accent: selectedOnCanvas },
+        ),
         updateSurface: colorOf(updateSurface),
         terminalCursor: normalized,
       };
@@ -1694,10 +1789,10 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
         );
       }
       const variantFallback = getDefaultThemeColors(variantAppearance);
-      variants[variantAppearance] = {
-        ...variantFallback,
-        ...parseThemeColorOverrides(variantColors),
-      };
+      variants[variantAppearance] = withFileOverrides(
+        variantFallback,
+        parseThemeColorOverrides(variantColors),
+      );
     }
   }
   const syntax = parseThemeSyntax(value.syntax);
@@ -1706,7 +1801,7 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     id,
     label: name.trim(),
     appearance,
-    colors: { ...fallback, ...overrides },
+    colors: withFileOverrides(fallback, overrides),
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
     ...(syntax ? { syntax } : {}),
     ...(collection ? { collection } : {}),
@@ -1790,6 +1885,7 @@ const APP_THEME_VARIABLES: Readonly<Record<ThemeColorRole, string>> = {
   messageActionHover: "--app-theme-message-action-hover",
   codeBackground: "--app-theme-code-background",
   codeForeground: "--app-theme-code-foreground",
+  inlineCodeBackground: "--app-theme-inline-code-background",
   inlineCode: "--app-theme-inline-code",
   quote: "--app-theme-quote",
   searchMatchBackground: "--app-theme-search-match-background",

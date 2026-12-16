@@ -175,8 +175,14 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["codeBackground", "codeForeground"],
       },
       {
+        id: "inline-code-background",
+        label: msg("Inline code background"),
+        role: "inlineCodeBackground",
+        roles: ["inlineCodeBackground"],
+      },
+      {
         id: "inline-code",
-        label: msg("Inline code"),
+        label: msg("Inline code text"),
         role: "inlineCode",
         roles: ["inlineCode"],
       },
