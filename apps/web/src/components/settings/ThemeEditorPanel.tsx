@@ -31,6 +31,8 @@ import {
   type ThemeColorRole,
   type ThemeDefinition,
 } from "../../themePalette";
+import { Schema } from "effect";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useViewportSize } from "../../hooks/useViewportSize";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -390,6 +392,12 @@ export function ThemeEditorPanel({
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
   const [isInspecting, setIsInspecting] = useState(false);
+  const [showDim, setShowDim] = useLocalStorage("t3code:theme-inspector:dim", true, Schema.Boolean);
+  const [showTint, setShowTint] = useLocalStorage(
+    "t3code:theme-inspector:tint",
+    true,
+    Schema.Boolean,
+  );
   const [selectedRole, setSelectedRole] = useState<ThemeColorRole | null>(null);
   const [usageCount, setUsageCount] = useState<number | null>(null);
   // The rendered width is CSS-sized unless the user resized the panel, so the position
@@ -578,6 +586,17 @@ export function ThemeEditorPanel({
   const toggleThemeRole = (role: ThemeColorRole) => {
     setSelectedRole((current) => (current === role ? null : role));
   };
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the inspector overlays live outside React, so their CSS reads these root attributes
+  useEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute("data-theme-inspector-no-dim", !showDim);
+    root.toggleAttribute("data-theme-inspector-no-tint", !showTint);
+    return () => {
+      root.removeAttribute("data-theme-inspector-no-dim");
+      root.removeAttribute("data-theme-inspector-no-tint");
+    };
+  }, [showDim, showTint]);
 
   const clearInspectorSelection = () => {
     setSelectedRole(null);
@@ -1321,6 +1340,16 @@ export function ThemeEditorPanel({
 
       {isMinimized ? null : (
         <>
+          <div className="flex items-center gap-4 border-b border-border/70 px-3 py-1.5 text-xs text-muted-foreground">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <Switch checked={showDim} onCheckedChange={setShowDim} />
+              <T>Dim the rest of the app</T>
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <Switch checked={showTint} onCheckedChange={setShowTint} />
+              <T>Tint highlights</T>
+            </label>
+          </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pl-3 pr-1.5">
             {renderNameField()}
             {error ? (
