@@ -904,6 +904,7 @@ const sidebarMenuButtonVariants = cva(
       },
       variant: {
         default: "font-medium text-sidebar-muted-foreground/80",
+        nav: "font-medium text-sidebar-foreground [&>svg]:text-[var(--settings-nav-icon)] hover:[&>svg]:text-[var(--settings-nav-icon)] active:[&>svg]:text-[var(--settings-nav-icon)] data-[active=true]:[&>svg]:text-[var(--settings-nav-icon)]",
         outline: "bg-sidebar-control-surface ring-1 ring-sidebar-border",
       },
     },

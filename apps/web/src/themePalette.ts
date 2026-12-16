@@ -205,6 +205,7 @@ function withLegacyRoleDefaults(
     inlineCodeBackground:
       overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
+    settingsNavIcon: overrides.settingsNavIcon ?? colors.sidebarForeground,
   };
 }
 
@@ -222,7 +223,11 @@ function withFileOverrides(
           inlineCodeBackground: inlineCodeFillFor(colors.canvas, overrides.inlineCode),
         }
       : { ...colors, ...deriveInlineCodeFor(colors) };
-  return { ...derived, fileLink: overrides.fileLink ?? derived.inlineCode };
+  return {
+    ...derived,
+    fileLink: overrides.fileLink ?? derived.inlineCode,
+    settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,
+  };
 }
 
 function parseStoredThemeColors(value: unknown, appearance: ThemeAppearance): ThemeColors | null {
@@ -1083,6 +1088,7 @@ export function createVividThemeColors(
     searchMatchActiveForeground: themeRgbToThemeColor(readableThemeForeground(searchMatchActive)),
     sidebar: themeColor(sidebar),
     sidebarForeground: foregroundOn(sidebarRgb),
+    settingsNavIcon: foregroundOn(sidebarRgb),
     sidebarMutedForeground: themeRgbToThemeColor(standardMutedThemeText(sidebarRgb, textRgb)),
     sidebarControlSurface: themeColor(surfaceAt(dark ? 0.1 : 0.07, tintC * 1.5)),
     sidebarRowHover: themeColor(surfaceAt(dark ? 0.08 : 0.06, Math.min(0.08, accent.C * 0.45))),
@@ -1246,6 +1252,7 @@ export function updateThemeColorFamily(
     case "surfaceOverlay":
     case "input":
     case "sidebarControlSurface":
+    case "settingsNavIcon":
       return { ...colors, [role]: normalized };
     case "text":
       return {
@@ -1352,6 +1359,10 @@ export function updateThemeColorFamily(
         ...colors,
         sidebar: normalized,
         sidebarForeground: foregroundOn(selectedOnCanvas),
+        settingsNavIcon:
+          colors.settingsNavIcon === colors.sidebarForeground
+            ? foregroundOn(selectedOnCanvas)
+            : colors.settingsNavIcon,
       };
     case "sidebarRowSelected": {
       const sidebar = parseThemeRgbColor(colors.sidebar, canvas);
@@ -1903,6 +1914,7 @@ const APP_THEME_VARIABLES: Readonly<Record<ThemeColorRole, string>> = {
   searchMatchActiveForeground: "--app-theme-search-match-active-foreground",
   sidebar: "--app-theme-sidebar",
   sidebarForeground: "--app-theme-sidebar-foreground",
+  settingsNavIcon: "--app-theme-settings-nav-icon",
   sidebarMutedForeground: "--app-theme-sidebar-muted-foreground",
   sidebarControlSurface: "--app-theme-sidebar-control-surface",
   sidebarRowHover: "--app-theme-sidebar-row-hover",
