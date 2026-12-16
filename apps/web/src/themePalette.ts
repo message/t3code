@@ -206,6 +206,9 @@ function withLegacyRoleDefaults(
       overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
     settingsNavIcon: overrides.settingsNavIcon ?? colors.sidebarForeground,
+    ...sidebarSectionRoles(colors.sidebarForeground),
+    ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
+    ...(overrides.sidebarCountBadge && { sidebarCountBadge: overrides.sidebarCountBadge }),
   };
 }
 
@@ -227,6 +230,9 @@ function withFileOverrides(
     ...derived,
     fileLink: overrides.fileLink ?? derived.inlineCode,
     settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,
+    ...sidebarSectionRoles(derived.sidebarForeground),
+    ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
+    ...(overrides.sidebarCountBadge && { sidebarCountBadge: overrides.sidebarCountBadge }),
   };
 }
 
@@ -647,6 +653,27 @@ function themeRgbToHexColor(color: ThemeRgbColor): string {
         .padStart(2, "0"),
     )
     .join("")}`;
+}
+
+/** `color` at `alpha`, so a role that overlays the sidebar follows the text color that drives it. */
+export function themeColorWithAlpha(color: string, alpha: number): string {
+  const parsed = parseThemeColor(color);
+  return parsed ? formatOklchThemeColor(parsed.color, alpha) : color;
+}
+
+/** Whether `role` is still `foreground` at `alpha`; stock hex colors round the alpha (0.14 is 0x24). */
+function isForegroundAtAlpha(role: string, foreground: string, alpha: number): boolean {
+  return (
+    role === themeColorWithAlpha(foreground, alpha) ||
+    role === themeColorWithAlpha(foreground, Math.round(alpha * 255) / 255)
+  );
+}
+
+function sidebarSectionRoles(sidebarForeground: string) {
+  return {
+    sidebarSectionRule: themeColorWithAlpha(sidebarForeground, 0.14),
+    sidebarCountBadge: themeColorWithAlpha(sidebarForeground, 0.1),
+  };
 }
 
 function themeRgbToThemeColor(color: ThemeRgbColor): string {
@@ -1089,6 +1116,7 @@ export function createVividThemeColors(
     sidebar: themeColor(sidebar),
     sidebarForeground: foregroundOn(sidebarRgb),
     settingsNavIcon: foregroundOn(sidebarRgb),
+    ...sidebarSectionRoles(foregroundOn(sidebarRgb)),
     sidebarMutedForeground: themeRgbToThemeColor(standardMutedThemeText(sidebarRgb, textRgb)),
     sidebarControlSurface: themeColor(surfaceAt(dark ? 0.1 : 0.07, tintC * 1.5)),
     sidebarRowHover: themeColor(surfaceAt(dark ? 0.08 : 0.06, Math.min(0.08, accent.C * 0.45))),
@@ -1253,6 +1281,8 @@ export function updateThemeColorFamily(
     case "input":
     case "sidebarControlSurface":
     case "settingsNavIcon":
+    case "sidebarSectionRule":
+    case "sidebarCountBadge":
       return { ...colors, [role]: normalized };
     case "text":
       return {
@@ -1363,6 +1393,12 @@ export function updateThemeColorFamily(
           colors.settingsNavIcon === colors.sidebarForeground
             ? foregroundOn(selectedOnCanvas)
             : colors.settingsNavIcon,
+        ...(isForegroundAtAlpha(colors.sidebarSectionRule, colors.sidebarForeground, 0.14) && {
+          sidebarSectionRule: themeColorWithAlpha(foregroundOn(selectedOnCanvas), 0.14),
+        }),
+        ...(isForegroundAtAlpha(colors.sidebarCountBadge, colors.sidebarForeground, 0.1) && {
+          sidebarCountBadge: themeColorWithAlpha(foregroundOn(selectedOnCanvas), 0.1),
+        }),
       };
     case "sidebarRowSelected": {
       const sidebar = parseThemeRgbColor(colors.sidebar, canvas);
@@ -1915,6 +1951,8 @@ const APP_THEME_VARIABLES: Readonly<Record<ThemeColorRole, string>> = {
   sidebar: "--app-theme-sidebar",
   sidebarForeground: "--app-theme-sidebar-foreground",
   settingsNavIcon: "--app-theme-settings-nav-icon",
+  sidebarSectionRule: "--app-theme-sidebar-section-rule",
+  sidebarCountBadge: "--app-theme-sidebar-count-badge",
   sidebarMutedForeground: "--app-theme-sidebar-muted-foreground",
   sidebarControlSurface: "--app-theme-sidebar-control-surface",
   sidebarRowHover: "--app-theme-sidebar-row-hover",

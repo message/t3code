@@ -117,6 +117,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
   --sidebar-row-content-inset: 0.625rem;
   --settings-nav-icon: var(--sidebar-foreground);
+  --sidebar-section-rule: color-mix(in oklab, var(--sidebar-foreground) 14%, transparent);
+  --sidebar-count-badge: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
   --command-shell-inset: 0.5rem;
   --command-content-inset: 1rem;
   --floating-content-inset: 0.75rem;
@@ -306,6 +308,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-sidebar-row-active: var(--contrast-sidebar-row-active);
   --color-sidebar-row-selected: var(--contrast-sidebar-row-selected);
   --color-sidebar-border: var(--contrast-sidebar-border);
+  --color-sidebar-section-rule: var(--sidebar-section-rule);
+  --color-sidebar-count-badge: var(--sidebar-count-badge);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -1511,6 +1515,8 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --sidebar-row-selected: var(--app-theme-sidebar-row-selected);
   --sidebar-border: var(--app-theme-sidebar-border);
   --settings-nav-icon: var(--app-theme-settings-nav-icon);
+  --sidebar-section-rule: var(--app-theme-sidebar-section-rule);
+  --sidebar-count-badge: var(--app-theme-sidebar-count-badge);
   --sidebar-stage-fade: var(--app-theme-sidebar);
   --code-background: var(--app-theme-code-background);
   --code-foreground: var(--app-theme-code-foreground);
@@ -2876,6 +2882,12 @@ code {
 }
 
 @layer components {
+  /* A sidebar section is a run of sibling rows in one flat list (drag needs them flat), so
+     the header's rule marks where it starts; this gap marks where it ends. */
+  [data-sidebar-card]:not(:has(+ [data-sidebar-card="row"]), :last-child) {
+    margin-bottom: 0.625rem;
+  }
+
   .chat-composer-lane {
     padding-inline-start: calc(
       env(safe-area-inset-left) + 0.75rem + var(--chat-lane-inset-start, 0px)

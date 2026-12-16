@@ -12,6 +12,7 @@ import {
   readableThemeColorOn,
   renameTheme,
   themeColorToHex,
+  themeColorWithAlpha,
   themeIdFromName,
   THEME_FILE_VERSION,
   type ThemeAppearance,
@@ -473,6 +474,8 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     sidebar: sidebarHex,
     sidebarForeground,
     settingsNavIcon: sidebarForeground,
+    sidebarSectionRule: themeColorWithAlpha(sidebarForeground, 0.14),
+    sidebarCountBadge: themeColorWithAlpha(sidebarForeground, 0.1),
     sidebarBorder: solidOver(sidebar, "sideBar.border") ?? derived.sidebarBorder,
     sidebarRowHover: solidOver(sidebar, "list.hoverBackground") ?? derived.sidebarRowHover,
     sidebarRowActive:

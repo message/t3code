@@ -248,6 +248,8 @@ export function SidebarThreadGroup(props: {
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
   contextDrag: boolean;
+  /** Active groups sit under the Inbox header. */
+  underInboxHeader: boolean;
   onToggle: () => void;
   onSettle: () => void;
   timestampFormat: TimestampFormat;
@@ -316,6 +318,7 @@ export function SidebarThreadGroup(props: {
   return (
     <li
       ref={setNodeRef}
+      data-sidebar-card={section === "pinned" ? undefined : "row"}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
@@ -354,7 +357,13 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          section === "pinned"
+            ? undefined
+            : section === "active"
+              ? props.underInboxHeader
+                ? "group:inbox"
+                : undefined
+              : `shelf:${section}`
         }
         aria-expanded={!collapsed}
         onClick={props.onToggle}

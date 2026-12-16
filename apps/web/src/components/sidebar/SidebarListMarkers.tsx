@@ -15,6 +15,8 @@ function SortableSidebarMarker(props: {
   className?: string;
   children?: ReactNode;
   revealOverflow?: boolean;
+  /** Where the marker sits in a section: index.css gaps after the section's last item. */
+  card?: "head" | "row" | undefined;
   "data-testid"?: string;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
@@ -33,6 +35,7 @@ function SortableSidebarMarker(props: {
       ref={setNodeRef}
       data-thread-selection-safe
       data-testid={props["data-testid"]}
+      data-sidebar-card={props.card}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -45,9 +48,46 @@ function SortableSidebarMarker(props: {
   );
 }
 
+export type SidebarGroupHeading = {
+  /** The header's keyboard-navigation row id (`data-sidebar-row`). */
+  rowId: string;
+  label: string;
+  icon: ReactNode;
+  count: number;
+  expanded: boolean;
+  onToggle: () => void;
+};
+
+function SectionCount(props: { count: number }) {
+  return (
+    <span className="rounded-full bg-sidebar-count-badge px-1.5 text-3xs/4 font-semibold tabular-nums">
+      {props.count}
+    </span>
+  );
+}
+
+/** Inbox and Drafts headers: the shelf headers' look and toggle, outside the shelf markers. */
+export function SidebarGroupHeader(props: SidebarGroupHeading & { "data-testid"?: string }) {
+  return (
+    <CollapsibleSectionHeader
+      onClick={props.onToggle}
+      expanded={props.expanded}
+      tone="strong"
+      icon={props.icon}
+      data-sidebar-row={props.rowId}
+      data-testid={props["data-testid"]}
+      accessory={<SectionCount count={props.count} />}
+    >
+      {props.label}
+    </CollapsibleSectionHeader>
+  );
+}
+
 export function SidebarSectionPlaceholder(props: {
   marker: "active-placeholder" | "settled-placeholder";
   label: string;
+  /** Titles the group below with a collapsible header instead of leaving the marker zero-height. */
+  heading?: SidebarGroupHeading | undefined;
   showHint: boolean;
   isDropTarget: boolean;
 }) {
@@ -55,12 +95,17 @@ export function SidebarSectionPlaceholder(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="relative mx-0.5 -mb-px h-0"
+      // The headless settled marker sits between its header and first row, so it continues the section.
+      card={props.heading ? "head" : props.marker === "settled-placeholder" ? "row" : undefined}
+      className={cn("relative mx-0.5", props.heading ? "h-8" : "-mb-px h-0")}
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
         props.marker === "settled-placeholder" && props.showHint && props.isDropTarget
       }
     >
+      {props.heading ? (
+        <SidebarGroupHeader {...props.heading} data-testid="sidebar-inbox-toggle" />
+      ) : null}
       {props.showHint ? (
         <div
           className={cn(
@@ -113,10 +158,10 @@ export function SidebarDragBoundary(props: {
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
-  /** A muted trailing count. */
+  icon: ReactNode;
+  /** A trailing count. */
   count: number;
   className?: string;
-  dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
@@ -130,15 +175,17 @@ export function SidebarSectionHeader(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
+      card="head"
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={`shelf:${shelf}`}
         onClick={props.toggle.onToggle}
         expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+        tone={props.isDropTarget ? "accent" : "strong"}
+        icon={props.icon}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={<SectionCount count={props.count} />}
       >
         {props.label}
       </CollapsibleSectionHeader>

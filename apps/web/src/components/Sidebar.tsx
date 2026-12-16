@@ -78,7 +78,14 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  AlarmClockIcon,
+  ChevronDownIcon,
+  CircleCheckIcon,
+  InboxIcon,
+  PlusIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -412,6 +419,8 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const INBOX_EXPANDED_KEY = "t3code:sidebar:inbox-expanded";
+const DRAFTS_EXPANDED_KEY = "t3code:sidebar:drafts-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -531,6 +540,11 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
+  const [inboxExpanded, setInboxExpanded] = useLocalStorage(
+    INBOX_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -594,6 +608,9 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
   } = shelves;
+  // Only the shelf layout has an Inbox header to collapse it.
+  const visibleActiveThreads =
+    inboxExpanded || !workingShelfEnabled ? activeThreads : EMPTY_THREADS;
   const projectFolders =
     folderGroups === null
       ? null
@@ -624,7 +641,7 @@ function useSidebarThreads(input: {
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
-      ? activeThreads
+      ? visibleActiveThreads
       : projectFolders.flatMap((folder) => folder.threads)),
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
@@ -666,6 +683,10 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+    visibleActiveThreads,
+    inboxExpanded,
+    toggleInbox: () => setInboxExpanded((value) => !value),
+    workingShelfEnabled,
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -1402,6 +1423,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSnoozedShelf,
     workingShelfExpanded,
     toggleWorkingShelf,
+    visibleActiveThreads,
+    inboxExpanded,
+    toggleInbox,
+    workingShelfEnabled,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
@@ -1442,7 +1467,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useSidebarOutlines({
       sections: [
         ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
+        ["active", projectFolders === null ? visibleActiveThreads : []],
         ["working", workingShelfExpanded ? visibleWorkingThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
@@ -1568,11 +1593,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  const { draftIds: allDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
   );
+  const [draftsExpanded, setDraftsExpanded] = useLocalStorage(
+    DRAFTS_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const draftIds = draftsExpanded ? allDraftIds : EMPTY_DRAFT_IDS;
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;
@@ -2401,7 +2432,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    const activeRows = rowsOf(visibleActiveThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
     if (workingThreads.length > 0) {
@@ -2462,10 +2493,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .join("\n") ?? "",
     draftIds.join("\n"),
   ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
+  const listMotionAnimate = dragState === null && sidebarListItems.length + allDraftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
+    inboxExpanded,
+    draftsExpanded,
     workingShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -3893,7 +3926,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             folderRow ??
                             (section === "working" || section === "snoozed" || section === "settled"
                               ? `shelf:${section}`
-                              : undefined)
+                              : section === "active" && workingShelfEnabled
+                                ? "group:inbox"
+                                : undefined)
                           }
                           variantAction={
                             section === "snoozed"
@@ -3979,6 +4014,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarDraftBlock
                         key="draft-sessions"
                         draftIds={draftIds}
+                        draftCount={allDraftIds.length}
+                        expanded={draftsExpanded}
+                        onToggleExpanded={() => setDraftsExpanded((value) => !value)}
                         routeDraftComposer={routeDraftComposer}
                         terminalLabels={draftTerminalLabels}
                         jumpLabelByDraftId={draftJumpLabelById}
@@ -3986,7 +4024,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectIconFallbacksByKey={projectIconFallbacksByKey}
                         projectDisplayNameByKey={projectDisplayNameByKey}
                         routeDraftId={routeDraftIdForRows}
-                        layout={rowLayout}
                         onNavigateToDraft={navigateToDraft}
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
@@ -4012,6 +4049,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             }
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
+                            underInboxHeader={workingShelfEnabled}
                             draggable={
                               (item.section === "pinned" || item.section === "active") &&
                               optimisticDrop === null
@@ -4169,6 +4207,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="active-placeholder"
                               marker="active-placeholder"
                               label={gt({ context: "sidebar section" })`Active`}
+                              heading={
+                                // Boring mode has folder headers instead.
+                                from === null && workingShelfEnabled && activeThreads.length > 0
+                                  ? {
+                                      rowId: "group:inbox",
+                                      label: gt({ context: "sidebar section" })`Inbox`,
+                                      icon: <InboxIcon aria-hidden className="size-3.5 shrink-0" />,
+                                      count: activeThreads.length,
+                                      expanded: inboxExpanded,
+                                      onToggle: toggleInbox,
+                                    }
+                                  : undefined
+                              }
                               showHint={
                                 from !== null &&
                                 (activeThreads.length === 0 ||
@@ -4188,6 +4239,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="working-header"
                               className="mt-auto"
                               label={gt({ context: "sidebar section" })`Working`}
+                              icon={<ActivityIcon aria-hidden className="size-3.5 shrink-0" />}
                               count={workingThreads.length}
                               toggle={{
                                 expanded: workingShelfExpanded,
@@ -4203,6 +4255,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Snoozed`}
+                              icon={<AlarmClockIcon aria-hidden className="size-3.5 shrink-0" />}
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
@@ -4220,8 +4273,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
+                              icon={<CircleCheckIcon aria-hidden className="size-3.5 shrink-0" />}
                               count={settledCount}
-                              dragging={from !== null}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
@@ -4253,7 +4306,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     return items;
                   })()}
                   {settledShelfExpanded && hiddenSettledCount > 0 ? (
-                    <li className="list-none">
+                    <li data-sidebar-card="row" className="list-none">
                       <button
                         type="button"
                         data-sidebar-row="settled:more"
