@@ -15,6 +15,8 @@ import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, ListChecksIcon, ReplyIcon } from "lucide-react";
 import { useQuestionRoundStore } from "./questionRoundStore";
+import { parseQuestionRound } from "./questionRound";
+import { QuestionRoundBody } from "./QuestionRoundBody";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -47,6 +49,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
       ? gt`(empty response)`
       : text;
+  const round =
+    !row.message.streaming &&
+    messageText.includes("❓") &&
+    globalThis.localStorage?.getItem("t3.questionRoundBody") !== "markdown"
+      ? parseQuestionRound(messageText)
+      : null;
 
   return (
     <>
@@ -70,31 +78,44 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             request={ctx.citationRequest}
             listRef={ctx.listRef}
           >
-            <ChatMarkdown
-              text={messageText}
-              renderInsights
-              previewMarkdownFences
-              cwd={ctx.markdownCwd}
-              agentDirectories={() =>
-                ctx.threadRef && row.projectedItem && ctx.markdownCwd
-                  ? agentWorkingDirectories(
-                      readThreadTurnItems(ctx.threadRef),
-                      row.projectedItem,
-                      ctx.markdownCwd,
-                    )
-                  : []
-              }
-              threadRef={ctx.threadRef ?? undefined}
-              isStreaming={Boolean(row.message.streaming)}
-              streamingId={row.message.id}
-              lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
-              skills={ctx.skills}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
-              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-              onRunShellCommand={ctx.onRunShellCommand}
-              onImageExpand={ctx.onImageExpand}
-              mediaSizes={row.message.mediaSizes}
-            />
+            {round ? (
+              <QuestionRoundBody
+                text={messageText}
+                questions={round}
+                messageId={row.message.id}
+                live={ctx.questionRoundMessageId === row.message.id}
+                cwd={ctx.markdownCwd}
+                threadRef={ctx.threadRef ?? undefined}
+                disabled={!ctx.canOperateThread}
+                onSend={ctx.onAnswerQuestionRound}
+              />
+            ) : (
+              <ChatMarkdown
+                text={messageText}
+                renderInsights
+                previewMarkdownFences
+                cwd={ctx.markdownCwd}
+                agentDirectories={() =>
+                  ctx.threadRef && row.projectedItem && ctx.markdownCwd
+                    ? agentWorkingDirectories(
+                        readThreadTurnItems(ctx.threadRef),
+                        row.projectedItem,
+                        ctx.markdownCwd,
+                      )
+                    : []
+                }
+                threadRef={ctx.threadRef ?? undefined}
+                isStreaming={Boolean(row.message.streaming)}
+                streamingId={row.message.id}
+                lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+                skills={ctx.skills}
+                headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                onRunShellCommand={ctx.onRunShellCommand}
+                onImageExpand={ctx.onImageExpand}
+                mediaSizes={row.message.mediaSizes}
+              />
+            )}
           </AssistantCitationSource>
         </div>
         {!row.showAssistantMeta &&

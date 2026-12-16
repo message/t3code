@@ -10,9 +10,8 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
-import { QuestionRoundPanel } from "./chat/QuestionRoundPanel";
 import { parseQuestionRound } from "./chat/questionRound";
-import { useQuestionRoundStore } from "./chat/questionRoundStore";
+import { QuestionRoundStrip } from "./chat/QuestionRoundParts";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import {
@@ -1970,11 +1969,6 @@ export default function ChatView(props: ChatViewProps) {
   );
   const questionRound = questionRoundText === null ? null : parseQuestionRound(questionRoundText);
   const questionRoundMessageId = questionRound ? (questionRoundItem?.messageId ?? null) : null;
-  const questionRoundDismissed = useQuestionRoundStore(
-    (state) =>
-      questionRoundMessageId !== null &&
-      state.byMessageId[questionRoundMessageId]?.dismissed === true,
-  );
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
   const {
@@ -4282,6 +4276,7 @@ export default function ChatView(props: ChatViewProps) {
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
                   questionRoundMessageId={questionRoundMessageId}
+                  onAnswerQuestionRound={sendQuestionAnswersStable}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}
@@ -4509,17 +4504,10 @@ export default function ChatView(props: ChatViewProps) {
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
                                 questionRoundPanel={
-                                  questionRound &&
-                                  questionRoundMessageId &&
-                                  !questionRoundDismissed ? (
-                                    <QuestionRoundPanel
-                                      key={questionRoundMessageId}
+                                  questionRound && questionRoundMessageId ? (
+                                    <QuestionRoundStrip
                                       messageId={questionRoundMessageId}
                                       questions={questionRound}
-                                      cwd={gitCwd ?? undefined}
-                                      threadRef={routeThreadRef}
-                                      disabled={!canOperateThread || activeEnvironmentUnavailable}
-                                      onSend={sendQuestionAnswersStable}
                                     />
                                   ) : null
                                 }

@@ -349,6 +349,7 @@ interface MessagesTimelineProps {
   onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   onSendAppMessage?: (text: string) => Promise<void>;
   questionRoundMessageId?: MessageId | null;
+  onAnswerQuestionRound?: (text: string) => Promise<boolean>;
   onRunShellCommand?: (command: string) => void;
   isRevertingCheckpoint: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
@@ -466,6 +467,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onUseArtifactTemplate = NOOP_USE_ARTIFACT_TEMPLATE,
   onSendAppMessage,
   questionRoundMessageId = null,
+  onAnswerQuestionRound,
   onRunShellCommand,
   isRevertingCheckpoint,
   onImageExpand,
@@ -1514,6 +1516,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onUseArtifactTemplate,
     onSendAppMessage,
     questionRoundMessageId,
+    onAnswerQuestionRound,
     onAppFullscreenChange,
     onFileDownload,
     openPullRequest,
