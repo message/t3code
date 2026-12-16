@@ -353,6 +353,18 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     solidOver(canvas, "terminal.background", "panel.background") ?? derived.terminalBackground;
   const terminal = hexToRgb(terminalHex);
 
+  const inlineCodeBackground =
+    solidOver(canvas, "textPreformat.background") ??
+    flattenOver(
+      {
+        r: accentColor.r,
+        g: accentColor.g,
+        b: accentColor.b,
+        a: relativeLuminance(canvas) < 0.179 ? 0.16 : 0.08,
+      },
+      canvas,
+    );
+
   const readableOn = (
     surface: string,
     fallback: string,
@@ -432,7 +444,8 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
       solidOver(canvas, "list.activeSelectionBackground", "list.hoverBackground") ??
       derived.accentSurface,
     codeBackground: solidOver(canvas, "textCodeBlock.background") ?? derived.codeBackground,
-    inlineCode: readableOn(canvasHex, derived.inlineCode, "textPreformat.foreground"),
+    inlineCodeBackground,
+    inlineCode: readableOn(inlineCodeBackground, derived.inlineCode, "textPreformat.foreground"),
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
     searchMatchBackground,
     searchMatchForeground: readableOn(
