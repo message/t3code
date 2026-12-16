@@ -90,6 +90,8 @@ vp run dist:desktop:win
 # Linux ARM64: vp run dist:desktop:artifact --platform linux --target AppImage --arch arm64
 ```
 
+`dist:desktop:linux` also points `~/Applications/T3-Code-latest.AppImage` at the newest AppImage in `release/` and installs a "T3 Code (latest build)" launcher in the app menu (`scripts/link-latest-linux-build.ts`). CI uses `dist:desktop:artifact`, which does neither.
+
 Run `vp run dist:desktop:artifact --help` for `--arch`, `--signed`, and `--keep-stage`.
 
 ### Linux AppImage prerequisites
