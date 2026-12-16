@@ -3,6 +3,8 @@ export const CONTEXT_CHIP_ACCENTS = {
   video: "oklch(0.62 0.16 48)",
   file: "oklch(0.62 0.136 237)",
   mention: "oklch(0.62 0.11 215)",
+  // The theme's file link color replaces this once a theme is applied.
+  "file-link": "oklch(0.62 0.11 215)",
   terminal: "oklch(0.62 0.134 163)",
   element: "oklch(0.62 0.134 70)",
   "preview-annotation": "oklch(0.62 0.134 70)",
