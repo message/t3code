@@ -377,6 +377,7 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     if (isReadable(fallback)) return fallback;
     return relativeLuminance(surfaceRgb) < 0.179 ? "#ffffff" : "#000000";
   };
+  const sidebarForeground = readableOn(sidebarHex, derived.sidebarForeground, "sideBar.foreground");
   const inlineCode = readableOn(
     inlineCodeBackground,
     derived.inlineCode,
@@ -470,7 +471,8 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
       "foreground",
     ),
     sidebar: sidebarHex,
-    sidebarForeground: readableOn(sidebarHex, derived.sidebarForeground, "sideBar.foreground"),
+    sidebarForeground,
+    settingsNavIcon: sidebarForeground,
     sidebarBorder: solidOver(sidebar, "sideBar.border") ?? derived.sidebarBorder,
     sidebarRowHover: solidOver(sidebar, "list.hoverBackground") ?? derived.sidebarRowHover,
     sidebarRowActive:

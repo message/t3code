@@ -229,6 +229,12 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["sidebar", "sidebarForeground"],
       },
       {
+        id: "settings-nav-icon",
+        label: msg("Settings icons"),
+        role: "settingsNavIcon",
+        roles: ["settingsNavIcon"],
+      },
+      {
         id: "sidebar-controls",
         label: msg("Sidebar controls"),
         role: "sidebarControlSurface",
