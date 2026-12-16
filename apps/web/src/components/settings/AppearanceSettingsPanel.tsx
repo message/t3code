@@ -128,9 +128,7 @@ export function AppearanceSettingsPanel() {
       settings.environmentIdentificationMode,
     ) !== null;
   const environmentIdentificationDescription = themeHidesEnvironmentArtwork
-    ? environmentStageVariant
-      ? gt`Only built-in themes show artwork, so this theme shows the version pill.`
-      : gt`Only built-in themes show artwork.`
+    ? gt`Only built-in themes follow the channel artwork, so this theme shows the version pill. Pick a fixed artwork to show it anyway.`
     : environmentStageVariant
       ? gt`Choose how Dev and Nightly environments are identified.`
       : gt`Show Dev or Nightly artwork in the sidebar header.`;
