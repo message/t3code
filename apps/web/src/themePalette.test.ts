@@ -183,6 +183,21 @@ describe("theme files", () => {
     }
   });
 
+  it("lets file links follow the accent until the theme pins its own color", () => {
+    const colors = createVividThemeColors("light", "#f4f9f2", "#1d8a4e");
+    expect(colors.fileLink).toBe(colors.inlineCode);
+
+    const recolored = updateThemeColorFamily("light", colors, "accent", "#c2571b");
+    expect(recolored.fileLink).toBe(recolored.inlineCode);
+    expect(recolored.fileLink).not.toBe(colors.fileLink);
+
+    const pinned = updateThemeColorFamily("light", colors, "fileLink", "#7a1fa2");
+    expect(pinned.fileLink).not.toBe(colors.fileLink);
+    expect(updateThemeColorFamily("light", pinned, "accent", "#c2571b").fileLink).toBe(
+      pinned.fileLink,
+    );
+  });
+
   it("lets stock palettes follow the accent and canvas, and fills an imported text color", () => {
     const stock = T3_CHAT_THEME.colors;
     const recolored = updateThemeColorFamily("light", stock, "accent", "#c2571b");

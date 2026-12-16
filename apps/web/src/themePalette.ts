@@ -201,6 +201,7 @@ function withLegacyRoleDefaults(
   return {
     ...colors,
     inlineCode,
+    fileLink: overrides.fileLink ?? inlineCode,
     inlineCodeBackground:
       overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
@@ -213,14 +214,15 @@ function withFileOverrides(
   overrides: Partial<Record<ThemeColorRole, string>>,
 ): ThemeColors {
   const colors = { ...base, ...overrides };
-  if (overrides.inlineCodeBackground) return colors;
-  if (overrides.inlineCode) {
-    return {
-      ...colors,
-      inlineCodeBackground: inlineCodeFillFor(colors.canvas, overrides.inlineCode),
-    };
-  }
-  return { ...colors, ...deriveInlineCodeFor(colors) };
+  const derived = overrides.inlineCodeBackground
+    ? colors
+    : overrides.inlineCode
+      ? {
+          ...colors,
+          inlineCodeBackground: inlineCodeFillFor(colors.canvas, overrides.inlineCode),
+        }
+      : { ...colors, ...deriveInlineCodeFor(colors) };
+  return { ...derived, fileLink: overrides.fileLink ?? derived.inlineCode };
 }
 
 function parseStoredThemeColors(value: unknown, appearance: ThemeAppearance): ThemeColors | null {
@@ -693,11 +695,13 @@ function mixThemeRgbColors(
 function deriveInlineCode(canvas: ThemeRgbColor, accent: ThemeRgbColor) {
   const dark = themeRelativeLuminance(canvas) < 0.179;
   const background = mixThemeRgbColors(canvas, accent, dark ? 0.16 : 0.08);
+  const inlineCode = themeOklchToThemeColor(
+    solveOklchLightness(themeRgbToOklch(accent), [background], 7, dark ? "lighter" : "darker"),
+  );
   return {
     inlineCodeBackground: themeRgbToThemeColor(background),
-    inlineCode: themeOklchToThemeColor(
-      solveOklchLightness(themeRgbToOklch(accent), [background], 7, dark ? "lighter" : "darker"),
-    ),
+    inlineCode,
+    fileLink: inlineCode,
   };
 }
 
@@ -880,7 +884,10 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
   const minContrast = Math.min(CONTEXT_CHIP_CONTRAST, Math.max(blackContrast, whiteContrast));
   const accents: Array<[string, string]> = [
     ...(Object.entries(CONTEXT_CHIP_ACCENTS) as Array<[ContextChipAccentKind, string]>).map(
-      ([kind, accent]): [string, string] => [contextChipColorVariable(kind), accent],
+      ([kind, accent]): [string, string] => [
+        contextChipColorVariable(kind),
+        kind === "file-link" ? colors.fileLink : accent,
+      ],
     ),
     [CONTEXT_CHIP_INVALID_VARIABLE, colors.errorForeground],
   ];
@@ -1177,6 +1184,7 @@ function followInlineCode(
     inlineCode: isSameThemeColor(colors.inlineCode, before.inlineCode)
       ? after.inlineCode
       : colors.inlineCode,
+    fileLink: isSameThemeColor(colors.fileLink, before.fileLink) ? after.fileLink : colors.fileLink,
   };
 }
 
@@ -1887,6 +1895,7 @@ const APP_THEME_VARIABLES: Readonly<Record<ThemeColorRole, string>> = {
   codeForeground: "--app-theme-code-foreground",
   inlineCodeBackground: "--app-theme-inline-code-background",
   inlineCode: "--app-theme-inline-code",
+  fileLink: "--app-theme-file-link",
   quote: "--app-theme-quote",
   searchMatchBackground: "--app-theme-search-match-background",
   searchMatchForeground: "--app-theme-search-match-foreground",

@@ -1380,22 +1380,27 @@ function BareFileNameCode({
   );
   const meta = resolveMarkdownFileLinkMeta(name, cwd, imageBaseDir ?? cwd, homeDirectory);
   const key = `${environmentId}\u0000${cwd}\u0000${name}`;
-  const [lookedUp, setLookedUp] = useState<{ key: string; found: boolean } | null>(null);
-  const found = peekBareFileName(key) ?? (lookedUp?.key === key && lookedUp.found);
+  const [lookedUp, setLookedUp] = useState<{ key: string; match: string | null } | null>(null);
+  const match = peekBareFileName(key) ?? (lookedUp?.key === key ? lookedUp.match : null);
   const lookupMeta = meta?.workspaceLookupPath ? meta : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the workspace file index lives on the server
   useEffect(() => {
     if (!lookupMeta) return;
     let current = true;
     void lookupBareFileName(key, () => findWorkspaceFileMatch(lookupMeta)).then((result) => {
-      if (current) setLookedUp({ key, found: result });
+      if (current) setLookedUp({ key, match: result });
     });
     return () => {
       current = false;
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the lookup is rebuilt every render; the key names it.
   }, [key]);
-  if (found && meta) return fileLinkChip(meta, `\`${codeText}\``, true, name);
+  // The chip points at where the file really is, not at the workspace root.
+  const found =
+    match === null
+      ? null
+      : resolveMarkdownFileLinkMeta(match, cwd, imageBaseDir ?? cwd, homeDirectory);
+  if (found) return fileLinkChip(found, `\`${codeText}\``, true, name);
   return (
     <code {...codeProps} className={className}>
       {children}

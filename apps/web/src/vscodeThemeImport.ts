@@ -377,6 +377,11 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     if (isReadable(fallback)) return fallback;
     return relativeLuminance(surfaceRgb) < 0.179 ? "#ffffff" : "#000000";
   };
+  const inlineCode = readableOn(
+    inlineCodeBackground,
+    derived.inlineCode,
+    "textPreformat.foreground",
+  );
   // Status colors also fill controls such as destructive buttons, which carry
   // white text, so a dim one is lightened along its hue rather than replaced
   // by readableOn's black or white. One hidden in the canvas has no hue to
@@ -445,7 +450,8 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
       derived.accentSurface,
     codeBackground: solidOver(canvas, "textCodeBlock.background") ?? derived.codeBackground,
     inlineCodeBackground,
-    inlineCode: readableOn(inlineCodeBackground, derived.inlineCode, "textPreformat.foreground"),
+    inlineCode,
+    fileLink: inlineCode,
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
     searchMatchBackground,
     searchMatchForeground: readableOn(

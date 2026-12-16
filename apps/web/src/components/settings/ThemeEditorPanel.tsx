@@ -187,6 +187,12 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["inlineCode"],
       },
       {
+        id: "file-link",
+        label: msg("File link"),
+        role: "fileLink",
+        roles: ["fileLink"],
+      },
+      {
         id: "quote",
         label: msg("Quote"),
         role: "quote",
