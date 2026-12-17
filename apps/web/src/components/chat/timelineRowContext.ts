@@ -71,8 +71,10 @@ export interface TimelineRowSharedState {
   onRevertToTurnCount: (targetTurnCount: number, messageId: MessageId) => void;
   onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
-  /** The message whose questions the composer card can answer now. */
+  /** The message whose questions can be answered now. */
   questionRoundMessageId: MessageId | null;
+  /** Sends a round's answers; resolves to false when the message could not be sent. */
+  onAnswerQuestionRound: ((text: string) => Promise<boolean>) | undefined;
   onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
   onRunShellCommand: ((command: string) => void) | undefined;
   findActive: boolean;
