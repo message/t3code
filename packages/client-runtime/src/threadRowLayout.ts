@@ -1,22 +1,23 @@
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_ITEM_FORMS,
-  SIDEBAR_ROW_LINES,
+  DEFAULT_SIDEBAR_ROW_LINES,
+  storedSidebarRowVisibleLines,
   type DefaultStoredSidebarRowLayout,
-  type SidebarRowCollapsibleLine,
   type SidebarRowItemForm,
   type SidebarRowItemId,
   type SidebarRowLine,
+  type SidebarRowVisibleLine,
   type StoredSidebarRowLayout,
 } from "@t3tools/shared/sidebarRowLayout";
 import type { ServerSettings } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 
 export type {
-  SidebarRowCollapsibleLine,
   SidebarRowItemForm,
   SidebarRowItemId,
   SidebarRowLine,
+  SidebarRowVisibleLine,
   StoredSidebarRowLayout,
 };
 
@@ -56,13 +57,19 @@ export interface SidebarRowToken {
   readonly key: string;
 }
 
-export type SidebarRowLayout = Readonly<Record<SidebarRowLine, ReadonlyArray<SidebarRowToken>>> & {
-  /** Lines kept even when empty, so every card has the same height. */
-  readonly keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
+type VisibleLineTokens<T> = Partial<Record<SidebarRowVisibleLine, T>>;
+
+export type SidebarRowLayout = Readonly<VisibleLineTokens<ReadonlyArray<SidebarRowToken>>> & {
+  readonly hidden: ReadonlyArray<SidebarRowToken>;
+  readonly visibleLines: ReadonlyArray<SidebarRowVisibleLine>;
+  /** Lines kept even when their items have no content, so every card has the same height. */
+  readonly keepLines: ReadonlyArray<SidebarRowVisibleLine>;
 };
 
-type MutableLayout = Record<SidebarRowLine, SidebarRowToken[]> & {
-  keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
+type MutableLayout = VisibleLineTokens<SidebarRowToken[]> & {
+  hidden: SidebarRowToken[];
+  visibleLines: ReadonlyArray<SidebarRowVisibleLine>;
+  keepLines: ReadonlyArray<SidebarRowVisibleLine>;
 };
 
 const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
@@ -92,44 +99,44 @@ export function resolveSidebarRowLayout(
 ): SidebarRowLayout {
   const placed = new Set<string>();
   let spacers = 0;
+  const visibleLines = storedSidebarRowVisibleLines(stored);
+  const lines = [...visibleLines, "hidden"] as const;
+  const hasStored =
+    stored.rows !== undefined || lines.some((line) => (stored[line]?.length ?? 0) > 0);
+  const keep = hasStored ? stored.keep : defaults.keep;
   const layout: MutableLayout = {
-    top: [],
-    middle: [],
-    bottom: [],
+    ...Object.fromEntries(visibleLines.map((line) => [line, []])),
     hidden: [],
-    keepLines: [],
+    visibleLines,
+    keepLines: keep?.some((line) => line === "middle" || line === "bottom") ? visibleLines : [],
   };
+  const titleFallback = visibleLines.includes("middle") ? "middle" : visibleLines[0]!;
   const place = (line: SidebarRowLine, token: Omit<SidebarRowToken, "key">) => {
     if (token.id === "spacer") {
-      if (line !== "hidden") layout[line].push({ ...token, key: `spacer-${spacers++}` });
+      if (line !== "hidden") layout[line]?.push({ ...token, key: `spacer-${spacers++}` });
       return;
     }
     if (placed.has(token.id)) return;
     placed.add(token.id);
-    // Every row needs its title, so a hidden title goes back to the middle line.
-    layout[token.id === "title" && line === "hidden" ? "middle" : line].push({
+    layout[token.id === "title" && line === "hidden" ? titleFallback : line]?.push({
       ...token,
       key: token.id,
     });
   };
-  const hasStored = SIDEBAR_ROW_LINES.some((line) => (stored[line]?.length ?? 0) > 0);
-  // Stored under "keep" next to the lines.
-  const keep = hasStored ? stored.keep : defaults.keep;
-  // Height is all-or-nothing: an older layout that kept one line keeps both.
-  layout.keepLines = keep?.some((line) => line === "middle" || line === "bottom")
-    ? ["middle", "bottom"]
-    : [];
-  for (const line of SIDEBAR_ROW_LINES) {
-    for (const value of (hasStored ? stored[line] : defaults[line]) ?? []) {
+  const source: StoredSidebarRowLayout = hasStored ? stored : defaults;
+  for (const line of lines) {
+    for (const value of source[line] ?? []) {
       const token = parseToken(value);
       if (token) place(line, token);
     }
   }
-  // Items a saved layout never mentions, such as ones added later, take their default line.
-  for (const line of SIDEBAR_ROW_LINES) {
+  // Items a saved layout never mentions take their default line if it still exists.
+  for (const line of [...DEFAULT_SIDEBAR_ROW_LINES, "hidden"] as const) {
     for (const value of defaults[line]) {
       const token = parseToken(value);
-      if (token && token.id !== "spacer") place(line, token);
+      if (token && token.id !== "spacer") {
+        place(line === "hidden" || visibleLines.includes(line) ? line : "hidden", token);
+      }
     }
   }
   return layout;
@@ -137,15 +144,30 @@ export function resolveSidebarRowLayout(
 
 export const DEFAULT_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({});
 
-function storedLines(layout: SidebarRowLayout): Record<SidebarRowLine | "keep", string[]> {
+export function sidebarRowVisibleLines(layout: SidebarRowLayout) {
+  return layout.visibleLines;
+}
+
+function allLines(layout: SidebarRowLayout) {
+  return [...layout.visibleLines, "hidden"] as const;
+}
+
+export function sidebarRowLineTokens(layout: SidebarRowLayout, line: SidebarRowLine) {
+  return layout[line] ?? [];
+}
+
+function storedLines(layout: SidebarRowLayout) {
   return {
-    ...(Object.fromEntries(
-      SIDEBAR_ROW_LINES.map((line) => [
+    ...Object.fromEntries(
+      allLines(layout).map((line) => [
         line,
-        layout[line].map((token) => (token.form ? `${token.id}:${token.form}` : token.id)),
+        sidebarRowLineTokens(layout, line).map((token) =>
+          token.form ? `${token.id}:${token.form}` : token.id,
+        ),
       ]),
-    ) as Record<SidebarRowLine, string[]>),
-    keep: [...layout.keepLines],
+    ),
+    rows: layout.visibleLines,
+    keep: layout.keepLines.length > 0 ? ["middle", "bottom"] : [],
   };
 }
 
@@ -154,11 +176,21 @@ export function isDefaultSidebarRowLayout(
   defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ) {
   // Compared resolved, so a default written without its form ("title") equals "title:truncate".
-  const stored = storedLines(layout);
-  const expected = storedLines(resolveSidebarRowLayout({}, defaults));
+  const expected = resolveSidebarRowLayout({}, defaults);
   return (
-    stored.keep.join() === expected.keep.join() &&
-    SIDEBAR_ROW_LINES.every((line) => stored[line].join() === expected[line].join())
+    layout.visibleLines.join() === expected.visibleLines.join() &&
+    layout.keepLines.length === expected.keepLines.length &&
+    allLines(layout).every((line) => {
+      const current = sidebarRowLineTokens(layout, line);
+      const standard = sidebarRowLineTokens(expected, line);
+      return (
+        current.length === standard.length &&
+        current.every(
+          (token, index) =>
+            token.id === standard[index]?.id && token.form === standard[index]?.form,
+        )
+      );
+    })
   );
 }
 
@@ -171,9 +203,10 @@ export function storedSidebarRowLayout(
 }
 
 export function findSidebarRowToken(layout: SidebarRowLayout, key: string) {
-  for (const line of SIDEBAR_ROW_LINES) {
-    const index = layout[line].findIndex((token) => token.key === key);
-    const token = layout[line][index];
+  for (const line of allLines(layout)) {
+    const tokens = sidebarRowLineTokens(layout, line);
+    const index = tokens.findIndex((token) => token.key === key);
+    const token = tokens[index];
     if (token) return { line, index, token };
   }
   return null;
@@ -184,10 +217,11 @@ function mapLines(
   map: (tokens: ReadonlyArray<SidebarRowToken>) => SidebarRowToken[],
 ): MutableLayout {
   return {
-    ...(Object.fromEntries(SIDEBAR_ROW_LINES.map((line) => [line, map(layout[line])])) as Record<
-      SidebarRowLine,
-      SidebarRowToken[]
-    >),
+    ...Object.fromEntries(
+      layout.visibleLines.map((line) => [line, map(sidebarRowLineTokens(layout, line))]),
+    ),
+    hidden: map(layout.hidden),
+    visibleLines: layout.visibleLines,
     keepLines: layout.keepLines,
   };
 }
@@ -207,10 +241,11 @@ export function moveSidebarRowToken(
   index: number,
 ): SidebarRowLayout {
   const found = findSidebarRowToken(layout, key);
-  if (!found || (found.token.id === "title" && line === "hidden")) return layout;
+  if (!found || !layout[line] || (found.token.id === "title" && line === "hidden")) return layout;
   const next = withoutToken(layout, key);
   if (found.token.id === "spacer" && line === "hidden") return next;
-  next[line].splice(Math.max(0, Math.min(index, next[line].length)), 0, found.token);
+  const tokens = next[line]!;
+  tokens.splice(Math.max(0, Math.min(index, tokens.length)), 0, found.token);
   return next;
 }
 
@@ -228,13 +263,9 @@ export function setSidebarRowTokenForm(
   );
 }
 
-export function setSidebarRowLineKept(
-  layout: SidebarRowLayout,
-  line: SidebarRowCollapsibleLine,
-  kept: boolean,
-): SidebarRowLayout {
-  const others = layout.keepLines.filter((candidate) => candidate !== line);
-  return { ...layout, keepLines: kept ? [...others, line] : others };
+/** Row height is all-or-nothing: every collapsible line is kept, or none. */
+export function setSidebarRowLinesKept(layout: SidebarRowLayout, kept: boolean): SidebarRowLayout {
+  return { ...layout, keepLines: kept ? layout.visibleLines : [] };
 }
 
 export function insertSidebarRowSpacer(
@@ -242,12 +273,16 @@ export function insertSidebarRowSpacer(
   line: Exclude<SidebarRowLine, "hidden">,
   index: number,
 ): { layout: SidebarRowLayout; key: string } {
-  const used = new Set(SIDEBAR_ROW_LINES.flatMap((name) => layout[name].map((t) => t.key)));
+  const used = new Set(
+    allLines(layout).flatMap((name) => sidebarRowLineTokens(layout, name).map((t) => t.key)),
+  );
   let n = 0;
   while (used.has(`spacer-${n}`)) n++;
   const key = `spacer-${n}`;
   const next = withoutToken(layout, key);
-  next[line].splice(Math.max(0, Math.min(index, next[line].length)), 0, {
+  const tokens = next[line];
+  if (!tokens) return { layout, key };
+  tokens.splice(Math.max(0, Math.min(index, tokens.length)), 0, {
     id: "spacer",
     form: null,
     key,
@@ -263,26 +298,60 @@ export function withoutSidebarRowItem(
   return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
 }
 
-export type SidebarRowVisibleLine = Exclude<SidebarRowLine, "hidden">;
+export function addSidebarRowLine(layout: SidebarRowLayout): SidebarRowLayout {
+  const used = new Set(layout.visibleLines);
+  let number = 1;
+  while (used.has(`row-${number}`)) number++;
+  const line = `row-${number}` as const;
+  const visibleLines = [...layout.visibleLines, line];
+  return setSidebarRowLinesKept(
+    { ...layout, visibleLines, [line]: [] },
+    layout.keepLines.length > 0,
+  );
+}
+
+export function removeSidebarRowLine(
+  layout: SidebarRowLayout,
+  line: SidebarRowVisibleLine,
+): SidebarRowLayout {
+  const index = layout.visibleLines.indexOf(line);
+  if (index < 0 || layout.visibleLines.length === 1) return layout;
+  const neighbor = layout.visibleLines[index === 0 ? 1 : index - 1]!;
+  const { [line]: removed = [], ...remaining } = layout;
+  const neighborTokens = sidebarRowLineTokens(layout, neighbor);
+  const title = removed.filter((token) => token.id === "title");
+  return setSidebarRowLinesKept(
+    {
+      ...remaining,
+      visibleLines: layout.visibleLines.filter((candidate) => candidate !== line),
+      [neighbor]: index === 0 ? [...title, ...neighborTokens] : [...neighborTokens, ...title],
+      hidden: [
+        ...layout.hidden,
+        ...removed.filter((token) => token.id !== "title" && token.id !== "spacer"),
+      ],
+    },
+    layout.keepLines.length > 0,
+  );
+}
 
 /**
  * What each line of a thread row holds, or null when it folds away. A line with nothing but
  * agents and spacers folds, and its agents join the title's line. A kept line holds its place
- * unless it has no items at all, which would only add an empty row to every card. A spacer counts:
- * a line holding only a spacer is a blank line someone asked for.
+ * unless it has no items at all. A kept line holding only a spacer reserves blank space.
  */
 export function resolveSidebarRowLines(input: {
-  readonly lines: Readonly<Record<SidebarRowVisibleLine, ReadonlyArray<SidebarRowToken>>>;
+  readonly lines: Readonly<VisibleLineTokens<ReadonlyArray<SidebarRowToken>>>;
+  readonly visibleLines: ReadonlyArray<SidebarRowVisibleLine>;
   readonly titleLine: SidebarRowVisibleLine;
-  readonly keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
+  readonly keepLines: ReadonlyArray<SidebarRowVisibleLine>;
   /** False when this thread has nothing to show for the item, such as no pull request. */
   readonly hasContent: (token: SidebarRowToken) => boolean;
-}): Record<SidebarRowVisibleLine, ReadonlyArray<SidebarRowToken> | null> {
+}): VisibleLineTokens<ReadonlyArray<SidebarRowToken> | null> {
   const folds = (line: SidebarRowVisibleLine) => {
-    const tokens = input.lines[line];
-    const kept = line !== "top" && input.keepLines.includes(line) && tokens.length > 0;
+    const tokens = input.lines[line] ?? [];
+    const kept = input.keepLines.includes(line) && tokens.length > 0;
     return (
-      line !== "top" &&
+      line !== input.visibleLines[0] &&
       line !== input.titleLine &&
       !kept &&
       !tokens.some(
@@ -290,17 +359,17 @@ export function resolveSidebarRowLines(input: {
       )
     );
   };
-  const folded = (["middle", "bottom"] as const).filter(folds);
-  const foldedAgents = folded.flatMap((line) =>
-    input.lines[line].filter((token) => token.id === "agents"),
+  const folded = new Set(input.visibleLines.filter(folds));
+  const foldedAgents = [...folded].flatMap((line) =>
+    (input.lines[line] ?? []).filter((token) => token.id === "agents"),
   );
   const resolve = (line: SidebarRowVisibleLine) =>
-    folded.includes(line as SidebarRowCollapsibleLine)
+    folded.has(line)
       ? null
       : line === input.titleLine
-        ? [...input.lines[line], ...foldedAgents]
-        : input.lines[line];
-  return { top: resolve("top"), middle: resolve("middle"), bottom: resolve("bottom") };
+        ? [...(input.lines[line] ?? []), ...foldedAgents]
+        : (input.lines[line] ?? []);
+  return Object.fromEntries(input.visibleLines.map((line) => [line, resolve(line)]));
 }
 
 /**

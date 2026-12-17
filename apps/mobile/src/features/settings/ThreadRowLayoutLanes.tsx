@@ -2,6 +2,9 @@ import {
   SIDEBAR_ROW_ITEMS,
   findSidebarRowToken,
   moveSidebarRowToken,
+  removeSidebarRowLine,
+  sidebarRowLineTokens,
+  sidebarRowVisibleLines,
   type SidebarRowLayout,
   type SidebarRowLine,
   type SidebarRowToken,
@@ -9,7 +12,7 @@ import {
 import * as Haptics from "expo-haptics";
 import { useGT, useMessages } from "gt-react-native";
 import { useEffectEvent, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
@@ -18,7 +21,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { threadRowItemNode, type ThreadRowItemContent } from "../threads/thread-list-items";
 
-const LINES = ["top", "middle", "bottom", "hidden"] as const;
 // How far past the first or last line a drop still lands on it.
 const DROP_SLOP = 48;
 
@@ -56,22 +58,29 @@ export function ThreadRowLayoutLanes(props: {
   /** The sample thread each chip shows its item from. */
   readonly sample: ThreadRowItemContent;
   readonly onDragActiveChange: (active: boolean) => void;
-  /** Opens the Icon only or Icon and name choice for an item that has one. */
-  readonly onChooseForm: (token: SidebarRowToken) => void;
+  readonly onChooseItem: (token: SidebarRowToken) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { layout, edit } = props;
-  const lineLabels: Record<SidebarRowLine, string> = {
-    top: gt({ context: "thread row line" })`Top`,
-    middle: gt({ context: "thread row line" })`Middle`,
-    bottom: gt({ context: "thread row line" })`Bottom`,
-    hidden: gt({ context: "thread row item that is not shown" })`Hidden`,
-  };
+  const visibleLines = sidebarRowVisibleLines(layout);
+  const lines = [...visibleLines, "hidden"] as const;
+  const lineLabels = Object.fromEntries(
+    lines.map(
+      (line, index) =>
+        [
+          line,
+          line === "hidden"
+            ? gt({ context: "thread row item that is not shown" })`Hidden`
+            : gt`Row ${{ number: index + 1 }}`,
+        ] as const,
+    ),
+  ) as Record<SidebarRowLine, string>;
   const itemLabel = (token: SidebarRowToken) =>
     m(SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
   // The thread list does not track terminals.
-  const shown = (line: SidebarRowLine) => layout[line].filter((token) => token.id !== "terminals");
+  const shown = (line: SidebarRowLine) =>
+    sidebarRowLineTokens(layout, line).filter((token) => token.id !== "terminals");
 
   const container = useRef<ViewRef>(null);
   const lanes = useRef(new Map<SidebarRowLine, ViewRef>());
@@ -133,7 +142,7 @@ export function ThreadRowLayoutLanes(props: {
     void Promise.all([
       measure(container.current ?? undefined),
       Promise.all(
-        LINES.map(async (line) => [line, await measure(lanes.current.get(line))] as const),
+        lines.map(async (line) => [line, await measure(lanes.current.get(line))] as const),
       ),
       Promise.all(
         [...chips.current].map(async ([chipKey, view]) => [chipKey, await measure(view)] as const),
@@ -170,7 +179,9 @@ export function ThreadRowLayoutLanes(props: {
     props.onDragActiveChange(false);
     if (!target) return;
     edit((current) => {
-      const others = current[target.line].filter((token) => token.key !== key);
+      const others = sidebarRowLineTokens(current, target.line).filter(
+        (token) => token.key !== key,
+      );
       const index =
         target.beforeKey === null
           ? others.length
@@ -202,7 +213,7 @@ export function ThreadRowLayoutLanes(props: {
 
   return (
     <View ref={container}>
-      {LINES.map((line, lineIndex) => {
+      {lines.map((line, lineIndex) => {
         const tokens = shown(line);
         const target = drag?.target?.line === line ? drag.target : null;
         const refusesDrag = line === "hidden" && dragged?.id === "title";
@@ -221,7 +232,7 @@ export function ThreadRowLayoutLanes(props: {
             )}
           >
             <Text className="w-[58px] pt-1.5 text-sm text-foreground-muted">
-              {lineLabels[line]}
+              {lineLabels[line]!}
             </Text>
             <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">
               {tokens.length === 0 ? (
@@ -236,9 +247,7 @@ export function ThreadRowLayoutLanes(props: {
                 const index = found?.index ?? 0;
                 const label = itemLabel(token);
                 const lifted = drag?.key === token.key;
-                const lineMoves = (["top", "middle", "bottom"] as const).filter(
-                  (other) => other !== line,
-                );
+                const lineMoves = visibleLines.filter((other) => other !== line);
                 const canHide = line !== "hidden" && token.id !== "title";
                 return (
                   <LaneChip
@@ -249,7 +258,7 @@ export function ThreadRowLayoutLanes(props: {
                     }}
                     lifted={lifted}
                     accessibilityLabel={label}
-                    accessibilityValue={lineLabels[line]}
+                    accessibilityValue={lineLabels[line]!}
                     accessibilityActions={[
                       ...(line !== "hidden" && shownIndex > 0
                         ? [{ name: "earlier", label: gt`Move ${{ item: label }} earlier` }]
@@ -259,11 +268,9 @@ export function ThreadRowLayoutLanes(props: {
                         : []),
                       ...lineMoves.map((other) => ({
                         name: other,
-                        label: gt`Move ${{ item: label }} to ${{ line: lineLabels[other] }}`,
+                        label: gt`Move ${{ item: label }} to ${{ line: lineLabels[other]! }}`,
                       })),
-                      ...(token.form
-                        ? [{ name: "form", label: gt`Show ${{ item: label }} as` }]
-                        : []),
+                      { name: "options", label: gt`Options for ${{ item: label }}` },
                       ...(canHide
                         ? [
                             {
@@ -278,8 +285,8 @@ export function ThreadRowLayoutLanes(props: {
                     ]}
                     onAccessibilityAction={(action) => {
                       if (props.disabled || !found) return;
-                      if (action === "form") {
-                        props.onChooseForm(token);
+                      if (action === "options") {
+                        props.onChooseItem(token);
                         return;
                       }
                       if (action === "earlier" || action === "later") {
@@ -293,20 +300,19 @@ export function ThreadRowLayoutLanes(props: {
                         );
                         return;
                       }
-                      if (LINES.some((other) => other === action)) {
+                      const destination = lines.find((other) => other === action);
+                      if (destination !== undefined) {
                         edit((current) =>
                           moveSidebarRowToken(
                             current,
                             token.key,
-                            action as SidebarRowLine,
+                            destination,
                             Number.POSITIVE_INFINITY,
                           ),
                         );
                       }
                     }}
-                    onPress={
-                      token.form && !props.disabled ? () => props.onChooseForm(token) : undefined
-                    }
+                    onPress={!props.disabled ? () => props.onChooseItem(token) : undefined}
                     onDragStart={() => startDrag(token.key)}
                     onDragMove={(dx, dy) => moveDrag(token.key, dx, dy)}
                     onDragEnd={(dx, dy, cancelled) => endDrag(token.key, dx, dy, cancelled)}
@@ -316,6 +322,17 @@ export function ThreadRowLayoutLanes(props: {
                 );
               })}
             </View>
+            {line !== "hidden" && visibleLines.length > 1 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Remove ${{ row: lineLabels[line]! }}`}
+                disabled={props.disabled || drag !== null}
+                onPress={() => edit((current) => removeSidebarRowLine(current, line))}
+                className="-mr-2 -my-1 size-11 android:size-12 items-center justify-center active:opacity-60"
+              >
+                <SymbolView name="xmark" size={14} tintColorClassName="accent-foreground-muted" />
+              </Pressable>
+            ) : null}
           </View>
         );
       })}
