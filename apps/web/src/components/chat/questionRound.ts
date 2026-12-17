@@ -16,6 +16,8 @@ export interface RoundQuestion {
   readonly recommended: ReadonlyArray<number>;
   /** The text refers to an option by its marker, so the markers have to be visible. */
   readonly showMarkers: boolean;
+  /** What the agent said after naming the recommended option, without the option itself. */
+  readonly reason?: string;
 }
 
 export type RoundAnswer =
@@ -144,6 +146,7 @@ function parseOptions(
   return {
     body: prompt,
     recommendation: reason === undefined ? recommendation : spellOut(choice, reason),
+    ...(reason ? { reason } : {}),
     options: choices,
     recommended: [recommended],
     showMarkers: choices.some((option) => refersTo(text, option)),
@@ -203,4 +206,16 @@ export function formatRoundAnswers(
       }
     })
     .join("\n\n");
+}
+
+export const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+/** "(a), breeding: …" names the option again before the reason; the rail shows it once. */
+export function reasonOnly(option: string, reason: string) {
+  const lead = /^\*\*(.+?)\*\*/.exec(option)?.[1];
+  const trimmed =
+    lead && reason.toLowerCase().startsWith(lead.toLowerCase())
+      ? reason.slice(lead.length).replace(/^\s*[:,—–-]\s*/, "")
+      : reason;
+  return capitalize(trimmed);
 }
