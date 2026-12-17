@@ -390,6 +390,11 @@ export function QueuedRunsControl({
                     )}
                   </span>
                 ) : null}
+                {!isEditing && !item.pending ? (
+                  <span className="px-1">
+                    <T>Queued</T>
+                  </span>
+                ) : null}
                 {canSendRun(item.startsOwnTurn, item.stopBlocksPromotion) && !isEditing ? (
                   <>
                     <SharedTooltipTrigger
