@@ -3,6 +3,10 @@ import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
+import {
+  resolveTranscriptInsertionRange,
+  type VoiceDraftSnapshot,
+} from "@t3tools/client-runtime/voice-input";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import {
   Extension,
@@ -222,6 +226,8 @@ export interface ComposerPromptEditorProps {
     | undefined;
   skills: ReadonlyArray<ServerProviderSkill>;
   disabled: boolean;
+  dictationMarker?: ComposerDictationMarker | null;
+  transcriptDraft?: VoiceDraftSnapshot | undefined;
   workspaceUnavailable?: boolean;
   placeholder: string;
   /** Rendered after the placeholder text, such as a key hint. */
@@ -1062,6 +1068,128 @@ function chipSelectionDecorations({ doc, selection }: EditorState): DecorationSe
   return DecorationSet.create(doc, decorations);
 }
 
+type DictationMarkerAction = { label: string; description?: string | undefined; run(): void };
+
+export type ComposerDictationMarker = {
+  kind: "recording" | "busy" | "error" | "notice";
+  label: string;
+  action?: DictationMarkerAction | undefined;
+  dismiss?: DictationMarkerAction | undefined;
+};
+
+type DictationMarkerPlacement = {
+  marker: ComposerDictationMarker;
+  draft: VoiceDraftSnapshot | undefined;
+};
+
+type DictationCaretState = (DictationMarkerPlacement & { position: number | null }) | null;
+
+const DictationCaretPluginKey = new PluginKey<DictationCaretState>("composer-dictation-caret");
+
+function dictationMarkerDom(view: EditorView, marker: ComposerDictationMarker) {
+  const doc = view.dom.ownerDocument;
+  const root = doc.createElement("span");
+  root.dataset.dictationMarker = marker.kind;
+  root.className = cn(
+    "mx-0.5 inline-flex max-w-full items-baseline gap-x-1.5 align-middle text-xs leading-tight select-none",
+    marker.kind === "error" ? "font-medium text-destructive" : "text-muted-foreground",
+  );
+  const status = doc.createElement("span");
+  status.setAttribute("role", "status");
+  status.className = "inline-flex min-w-0 items-center gap-1.5";
+  const icon = doc.createElement("span");
+  icon.setAttribute("aria-hidden", "true");
+  if (marker.kind === "recording") {
+    icon.className = "size-1.5 shrink-0 rounded-full bg-destructive motion-safe:animate-pulse";
+  } else if (marker.kind === "busy") {
+    icon.className =
+      "size-2.5 shrink-0 rounded-full border border-current border-t-transparent motion-safe:animate-spin";
+  } else if (marker.kind === "error") {
+    icon.className =
+      "inline-flex size-3 shrink-0 items-center justify-center rounded-full bg-destructive text-[9px] leading-none font-bold text-white";
+    icon.textContent = "!";
+  }
+  if (marker.kind !== "notice") status.append(icon);
+  const label = doc.createElement("span");
+  label.className = marker.kind === "recording" ? "sr-only" : "min-w-0 wrap-break-word";
+  label.textContent = marker.label;
+  status.append(label);
+  root.append(status);
+
+  const addAction = (action: DictationMarkerAction, dismiss = false) => {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = cn(
+      "shrink-0 cursor-pointer rounded-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+      dismiss
+        ? "min-w-4 text-sm leading-none hover:text-destructive"
+        : "underline decoration-current/40 underline-offset-2 hover:decoration-current",
+    );
+    button.textContent = dismiss ? "×" : action.label;
+    button.setAttribute("aria-label", action.description ?? action.label);
+    button.addEventListener("pointerdown", (event) => event.preventDefault());
+    button.addEventListener("click", () => {
+      if (doc.activeElement === button) view.focus();
+      action.run();
+    });
+    root.append(button);
+  };
+  if (marker.action) addAction(marker.action);
+  if (marker.dismiss) addAction(marker.dismiss, true);
+  return root;
+}
+
+const ComposerDictationCaretExtension = Extension.create({
+  name: "composer-dictation-caret",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DictationCaretState>({
+        key: DictationCaretPluginKey,
+        state: {
+          init: () => null,
+          apply: (tr, previous) => {
+            const next: DictationMarkerPlacement | null | undefined =
+              tr.getMeta(DictationCaretPluginKey);
+            if (next === undefined && !tr.docChanged) return previous;
+            const placement = next === undefined ? previous : next;
+            if (!placement) return null;
+            const { draft } = placement;
+            if (!draft) return { ...placement, position: null };
+            const map = serializeEditorDoc(tr.doc);
+            const { start } = resolveTranscriptInsertionRange(draft, map.value);
+            return { ...placement, position: flatToPm(map, markdownToFlat(map, start)) };
+          },
+        },
+        props: {
+          decorations: (state) => {
+            const placement = DictationCaretPluginKey.getState(state);
+            const marker = placement?.marker;
+            return placement && marker
+              ? DecorationSet.create(state.doc, [
+                  Decoration.widget(
+                    placement.position ?? state.selection.from,
+                    (view) => dictationMarkerDom(view, marker),
+                    {
+                      key: JSON.stringify([
+                        marker.kind,
+                        marker.label,
+                        marker.action?.label,
+                        marker.action?.description,
+                        marker.dismiss?.label,
+                      ]),
+                      ignoreSelection: true,
+                      stopEvent: () => true,
+                    },
+                  ),
+                ])
+              : DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
 type TiptapEditor = NonNullable<ReturnType<typeof useEditor>>;
 
 // Pausing native caret blink after 15s of rest keeps Chromium's compositor idle when nothing changes.
@@ -1235,6 +1363,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
     ComposerChipSelectionExtension,
+    ComposerDictationCaretExtension,
     ComposerImeSelectAll,
     ...(richText
       ? [
@@ -1336,6 +1465,8 @@ function ComposerPromptEditorTiptapInner(
     importContextFragment,
     skills,
     disabled,
+    dictationMarker = null,
+    transcriptDraft,
     workspaceUnavailable = false,
     placeholder,
     ariaLabel,
@@ -1508,6 +1639,7 @@ function ComposerPromptEditorTiptapInner(
       className,
     ),
     "data-testid": "composer-editor",
+    "data-composer-empty": String(isEmpty),
     "data-composer-rich-text": richText ? "true" : "false",
     role: "textbox",
     "aria-multiline": "true",
@@ -2102,6 +2234,46 @@ function ComposerPromptEditorTiptapInner(
     if (editor) return installSteadyIdleCaret(editor);
   }, [editor]);
 
+  const { kind, label } = dictationMarker ?? {};
+  const actionLabel = dictationMarker?.action?.label;
+  const actionDescription = dictationMarker?.action?.description;
+  const dismissLabel = dictationMarker?.dismiss?.label;
+  const runDictationAction = useStableCallback(() => dictationMarker?.action?.run());
+  const dismissDictationMarker = useStableCallback(() => dictationMarker?.dismiss?.run());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the editor's decoration plugin what to draw at the caret
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const marker =
+      kind && label
+        ? {
+            kind,
+            label,
+            action: actionLabel
+              ? { label: actionLabel, description: actionDescription, run: runDictationAction }
+              : undefined,
+            dismiss: dismissLabel
+              ? { label: dismissLabel, run: dismissDictationMarker }
+              : undefined,
+          }
+        : null;
+    editor.view.dispatch(
+      editor.state.tr.setMeta(
+        DictationCaretPluginKey,
+        marker ? { marker, draft: transcriptDraft } : null,
+      ),
+    );
+  }, [
+    editor,
+    kind,
+    label,
+    actionLabel,
+    actionDescription,
+    dismissLabel,
+    transcriptDraft,
+    runDictationAction,
+    dismissDictationMarker,
+  ]);
+
   const resumeEditingFocusRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation
   useEffect(() => {
@@ -2669,7 +2841,7 @@ function ComposerPromptEditorTiptapInner(
               onCopyCapture={(event) => handleCopyCut(event, false)}
               onCutCapture={(event) => handleCopyCut(event, true)}
             />
-            {isEmpty && contextRecords.size === 0 && placeholder ? (
+            {isEmpty && !dictationMarker && contextRecords.size === 0 && placeholder ? (
               <div
                 dir="auto"
                 className={cn(

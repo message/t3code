@@ -65,7 +65,7 @@ const INITIAL_SETUP = {
   model: null as EnvironmentSpeechModel | null,
   language: null as string | null,
   downloading: false,
-  /** The download runs without the dialog and reports its progress beside the mic. */
+  /** The editor displays local model setup progress. */
   inline: false,
   catalogFailed: false,
   error: null as string | null,
@@ -114,7 +114,7 @@ type HookInput = {
    * settings. False hides it instead, for editors whose draft would not survive the navigation.
    */
   readonly offerSetup?: boolean | undefined;
-  /** The editor shows a first-use model download beside its mic, so setup skips the dialog. */
+  /** The editor displays local model setup progress. */
   readonly inlineSetup?: boolean | undefined;
   /** False for editors that do not show live text, sparing them its updates and the stream's partial text. */
   readonly readsActivity?: boolean | undefined;
@@ -473,8 +473,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
           if (request !== startRequestRef.current) return;
           setSetup((current) => ({
             ...current,
-            open: true,
-            inline: false,
+            open: !current.inline,
             downloading: false,
             error: m(
               msg("The model downloaded, but this environment could not select it. Try again."),
@@ -494,18 +493,11 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         next.state !== "missing-model";
       if (ready && latestSetupRef.current.inline) {
         setSetup(INITIAL_SETUP);
-        toastManager.add({
-          type: "success",
-          title: m(msg("Voice input is ready")),
-          description: m(msg("Press the microphone to start dictating.")),
-        });
         return;
       }
-      // A failed inline download opens the dialog, which explains it and offers the retry.
       setSetup((current) => ({
         ...current,
-        open: true,
-        inline: false,
+        open: !current.inline,
         downloading: false,
         step: ready ? 1 : current.step,
         error: ready ? null : m(msg("The model is not ready. Try downloading it again.")),
@@ -514,8 +506,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       if (request !== startRequestRef.current) return;
       setSetup((current) => ({
         ...current,
-        open: true,
-        inline: false,
+        open: !current.inline,
         downloading: false,
         error: m(
           msg("Could not download the model. Check this environment's connection and try again."),
@@ -545,7 +536,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       benchmarkTier: SpeechBenchmarkTier,
       request: number,
     ) => {
-      // On this machine the recommended model downloads straight away, beside the mic.
+      // On this machine the recommended model downloads automatically.
       const inline =
         destination.clientHost === true && latestRef.current.input.inlineSetup === true;
       setSetup({ ...INITIAL_SETUP, open: !inline, inline });
@@ -561,9 +552,6 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       });
       setSetup((current) => ({
         ...current,
-        // Without a model to download there is a choice to make, which needs the dialog.
-        open: current.open || !choice,
-        inline: current.inline && choice !== null,
         model: choice ? { ...choice.model, recommended: choice.recommended } : null,
         language: choice?.language ?? null,
         catalogFailed: catalog === null,
@@ -749,7 +737,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         await start();
       },
     },
-    // Progress of a model download that runs beside the mic rather than in the dialog.
+    ...(inlineSetup && setup.error && !rawAudio ? { inlineSetupError: setup.error } : {}),
     ...(inlineSetup && setup.downloading
       ? {
           download: {
@@ -759,6 +747,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         }
       : {}),
     state,
+    ...(owns && snapshot.transcriptDraft ? { transcriptDraft: snapshot.transcriptDraft } : {}),
     preview: state.phase === "recording" || state.phase === "transcribing" ? preview : null,
     level,
     recordingStartedAt: owns ? snapshot.recordingStartedAt : null,
