@@ -10,7 +10,7 @@ describe("sidebarRowLayoutProblem", () => {
         rows: ["top", "middle", "bottom", "row-1", "row-2"],
         hidden: [],
         "row-1": [],
-        "row-2": ["branch:wide"],
+        "row-2": ["branch:wide", "servers"],
       }),
     ).toBeNull();
   });

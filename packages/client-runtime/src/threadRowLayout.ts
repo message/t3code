@@ -28,6 +28,7 @@ export const SIDEBAR_ROW_ITEMS = [
   { id: "environment", label: msg("Environment") },
   { id: "branch", label: msg("Branch and worktree") },
   { id: "terminals", label: msg("Running terminals") },
+  { id: "servers", label: msg("Running servers") },
   { id: "pullRequest", label: msg("Pull request") },
   { id: "issues", label: msg("Linked issues") },
   {
@@ -89,7 +90,7 @@ export const MOBILE_DEFAULT_STORED_LAYOUT: DefaultStoredSidebarRowLayout = {
   top: ["projectIcon", "title:wrap", "time"],
   middle: [],
   bottom: ["environment:wide", "spacer", "pullRequest", "agents"],
-  hidden: ["projectName", "branch:wide", "terminals", "subagents", "issues"],
+  hidden: ["projectName", "branch:wide", "terminals", "servers", "subagents", "issues"],
   keep: ["middle", "bottom"],
 };
 
@@ -290,12 +291,15 @@ export function insertSidebarRowSpacer(
   return { layout: next, key };
 }
 
-/** Hides an item without saving, as mobile does for terminals, which its list does not track. */
+/** Hides items without saving, as mobile does for terminals and servers, which its list does not track. */
 export function withoutSidebarRowItem(
   layout: SidebarRowLayout,
-  id: SidebarRowItemId,
+  ...ids: ReadonlyArray<SidebarRowItemId>
 ): SidebarRowLayout {
-  return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
+  return ids.reduce(
+    (current, id) => moveSidebarRowToken(current, id, "hidden", Number.POSITIVE_INFINITY),
+    layout,
+  );
 }
 
 export function addSidebarRowLine(layout: SidebarRowLayout): SidebarRowLayout {

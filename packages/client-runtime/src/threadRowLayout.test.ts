@@ -83,7 +83,7 @@ it("keeps an empty added row and hides items when removing the first row", () =>
   expect(ids(reloaded[fourth!])).toEqual([]);
   expect(ids(reloaded[fifth!])).toEqual(["branch"]);
   expect(ids(reloaded.middle)).toEqual(["title"]);
-  expect(ids(reloaded.hidden)).toEqual(["projectIcon", "projectName", "time"]);
+  expect(ids(reloaded.hidden)).toEqual(["servers", "projectIcon", "projectName", "time"]);
 });
 
 // Mulberry32: seeded, so a failure reproduces from its iteration.

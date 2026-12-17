@@ -3316,6 +3316,7 @@
   "276c164b589875ce": "Środowisko",
   "5ddfcfbf50681002": "Gałąź i worktree",
   "5f4b5c713e83e97f": "Uruchomione terminale",
+  "31a6fbfc95b4d80f": "Uruchomione serwery",
   "cf8ae88059c0f90f": "Pull request",
   "aa9d6b9fc5e5238a": "Powiązane zgłoszenia",
   "f6ee86dff72ea9ff": "Dostawca",
@@ -23212,6 +23213,18 @@
         "many": [0, " podagentów działa"],
         "one": [0, " podagent działa"],
         "other": [0, " podagenta działa"]
+      }
+    ]
+  ],
+  "294ea104b6d88c2e": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Uruchomione serwery: ", ["count"], ", porty: ", ["ports"]],
+        "many": ["Uruchomione serwery: ", ["count"], ", porty: ", ["ports"]],
+        "one": ["Uruchomione serwery: ", ["count"], ", porty: ", ["ports"]],
+        "other": ["Uruchomione serwery: ", ["count"], ", porty: ", ["ports"]]
       }
     ]
   ],

@@ -29,6 +29,7 @@ const SIDEBAR_ROW_ITEM_IDS = [
   "environment",
   "branch",
   "terminals",
+  "servers",
   "pullRequest",
   "issues",
   // Stored as "agents" from before it was named; it is the provider running the thread.
@@ -75,7 +76,8 @@ export const DEFAULT_STORED_SIDEBAR_ROW_LAYOUT: DefaultStoredSidebarRowLayout = 
     "issues",
     "agents",
   ],
-  hidden: ["branch:wide"],
+  // Servers are opt-in: showing them keeps the host's listening-port scan running.
+  hidden: ["branch:wide", "servers"],
 };
 
 // Every client receives the layout in server settings, so it stays small.

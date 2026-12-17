@@ -78,9 +78,11 @@ export function ThreadRowLayoutLanes(props: {
   ) as Record<SidebarRowLine, string>;
   const itemLabel = (token: SidebarRowToken) =>
     m(SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
-  // The thread list does not track terminals.
+  // The thread list does not track terminals or servers.
   const shown = (line: SidebarRowLine) =>
-    sidebarRowLineTokens(layout, line).filter((token) => token.id !== "terminals");
+    sidebarRowLineTokens(layout, line).filter(
+      (token) => token.id !== "terminals" && token.id !== "servers",
+    );
 
   const container = useRef<ViewRef>(null);
   const lanes = useRef(new Map<SidebarRowLine, ViewRef>());
