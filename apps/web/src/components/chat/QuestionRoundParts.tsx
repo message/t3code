@@ -1,5 +1,4 @@
 import { T } from "gt-react";
-import { LightbulbIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { MessageId } from "@t3tools/contracts";
@@ -9,13 +8,6 @@ import { ComposerBanner } from "./ComposerBanner";
 import type { RoundQuestion } from "./questionRound";
 import { EMPTY_ROUND_PROGRESS, useQuestionRoundStore } from "./questionRoundStore";
 
-// ponytail: prototype switch between recommendation looks; drop it once one is picked.
-type RecommendationStyle = "neutral" | "rule" | "icon";
-function recommendationStyle(): RecommendationStyle {
-  const value = globalThis.localStorage?.getItem("t3.questionRoundRec");
-  return value === "rule" || value === "icon" ? value : "neutral";
-}
-
 /** The agent's suggested answer, or the user's own once edited. */
 export function RecommendationBox({
   own,
@@ -24,30 +16,11 @@ export function RecommendationBox({
   readonly own: boolean;
   readonly children: ReactNode;
 }) {
-  const style = recommendationStyle();
-  const label = (
-    <div className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-      {own ? <T>Your answer</T> : <T>Recommended</T>}
-    </div>
-  );
-  if (style === "icon") {
-    return (
-      <div className="flex gap-2.5 rounded-lg bg-foreground/[0.04] px-3 py-2">
-        <LightbulbIcon aria-hidden className="mt-1 size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">{children}</div>
-      </div>
-    );
-  }
   return (
-    <div
-      className={cn(
-        "space-y-0.5",
-        style === "rule"
-          ? "border-s-2 border-foreground/25 py-0.5 ps-3"
-          : "rounded-lg bg-foreground/[0.04] px-3 py-2",
-      )}
-    >
-      {label}
+    <div className="space-y-0.5 rounded-lg bg-foreground/[0.04] px-3 py-2">
+      <div className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+        {own ? <T>Your answer</T> : <T>Recommended</T>}
+      </div>
       {children}
     </div>
   );
@@ -64,14 +37,7 @@ export function RecommendedTag() {
 
 /** Why the agent recommends an option, under that option. */
 export function RecommendedReason({ children }: { readonly children: ReactNode }) {
-  return recommendationStyle() === "icon" ? (
-    <span className="flex gap-2 text-muted-foreground">
-      <LightbulbIcon aria-hidden className="mt-1 size-3.5 shrink-0" />
-      {children}
-    </span>
-  ) : (
-    <span className="block text-muted-foreground">{children}</span>
-  );
+  return <span className="block text-muted-foreground">{children}</span>;
 }
 
 const RADIUS = 6;

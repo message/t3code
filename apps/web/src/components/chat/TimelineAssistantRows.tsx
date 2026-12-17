@@ -50,11 +50,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       ? gt`(empty response)`
       : text;
   const round =
-    !row.message.streaming &&
-    messageText.includes("❓") &&
-    globalThis.localStorage?.getItem("t3.questionRoundBody") !== "markdown"
-      ? parseQuestionRound(messageText)
-      : null;
+    !row.message.streaming && messageText.includes("❓") ? parseQuestionRound(messageText) : null;
 
   return (
     <>
