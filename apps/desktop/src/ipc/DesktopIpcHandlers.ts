@@ -68,6 +68,7 @@ import {
   toLocalBackendPath,
   pickProjectFavicon,
   pickThemeFiles,
+  captureThemePixel,
   setTheme,
   syncHtmlFullscreen,
   showContextMenu,
@@ -171,6 +172,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(toLocalBackendPath);
   yield* ipc.handle(pickProjectFavicon);
   yield* ipc.handle(pickThemeFiles);
+  yield* ipc.handle(captureThemePixel);
   yield* ipc.handle(setTheme);
   yield* ipc.handle(showContextMenu);
   yield* ipc.handle(openExternal);

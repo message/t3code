@@ -257,3 +257,67 @@ export function ColorHueSlider({
     </div>
   );
 }
+
+export function ColorAlphaSlider({
+  label,
+  value,
+  color,
+  onChange,
+  onInteractionEnd,
+  className,
+}: ColorControlProps<number> & { color: string }) {
+  const { handlers, thumbRef, thumbTransition } = useColorDrag(
+    (x) => onChange(Math.round(x * 100) / 100),
+    onInteractionEnd,
+  );
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      onChange(event.key === "Home" ? 0 : 1);
+      return;
+    }
+    if (!["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 0.1 : 0.01;
+    const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : -1;
+    onChange(clamp(Math.round((value + direction * step) * 100) / 100));
+  };
+
+  return (
+    <div
+      aria-label={label}
+      aria-valuemax={1}
+      aria-valuemin={0}
+      aria-valuenow={value}
+      className={cn(
+        "relative flex h-6 cursor-pointer touch-none items-center rounded-full outline-none forced-color-adjust-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover",
+        className,
+      )}
+      role="slider"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      {...handlers}
+    >
+      <span
+        aria-hidden
+        className="h-2.5 w-full rounded-full bg-[conic-gradient(#d4d4d8_25%,#fff_0_50%,#d4d4d8_0_75%,#fff_0)] bg-[length:8px_8px] shadow-[inset_0_0_0_1px_rgb(0_0_0_/_12%)]"
+      />
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 rounded-full"
+        style={{ backgroundImage: `linear-gradient(to right, transparent, ${color})` }}
+      />
+      <span
+        ref={thumbRef}
+        className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.4)]"
+        style={{
+          left: `calc(${value} * (100% - 1rem) + 0.5rem)`,
+          backgroundColor: color,
+          opacity: Math.max(value, 0.15),
+          transition: thumbTransition,
+        }}
+      />
+    </div>
+  );
+}

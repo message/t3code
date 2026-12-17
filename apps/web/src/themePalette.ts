@@ -998,13 +998,18 @@ export function createVividThemeColors(
   accentValue: string,
 ): ThemeColors {
   const defaults = getDefaultThemeColors(appearance);
-  const canvasRgb = parseThemeRgbColor(
-    backgroundValue,
-    appearance === "dark" ? { r: 24, g: 15, b: 27 } : { r: 250, g: 245, b: 250 },
-  );
-  const accentRgb = parseThemeRgbColor(accentValue, { r: 168, g: 67, b: 112 });
+  const canvasSeed = parseThemeColor(backgroundValue);
+  const accentSeed = parseThemeColor(accentValue);
+  const canvasRgb = canvasSeed
+    ? themeOklchToRgb(canvasSeed.color)
+    : appearance === "dark"
+      ? { r: 24, g: 15, b: 27 }
+      : { r: 250, g: 245, b: 250 };
+  const accentRgb = accentSeed ? themeOklchToRgb(accentSeed.color) : { r: 168, g: 67, b: 112 };
   const canvas = themeRgbToOklch(canvasRgb);
   const accent = themeRgbToOklch(accentRgb);
+  const canvasColor = formatOklchThemeColor(canvas, canvasSeed?.alpha);
+  const accentColor = formatOklchThemeColor(accent, accentSeed?.alpha);
   // At luminance 0.179, black and white text have equal contrast.
   const dark = themeRelativeLuminance(canvasRgb) < 0.179;
   const hue = accent.C < 0.02 ? canvas.h : accent.h;
@@ -1070,9 +1075,9 @@ export function createVividThemeColors(
   return {
     ...defaults,
     ...standardStatusColors(canvasRgb),
-    canvas: themeRgbToThemeColor(canvasRgb),
-    chrome: themeRgbToThemeColor(canvasRgb),
-    toolbar: themeRgbToThemeColor(canvasRgb),
+    canvas: canvasColor,
+    chrome: canvasColor,
+    toolbar: canvasColor,
     toolbarForeground: themeRgbToThemeColor(textRgb),
     toolbarBorder: themeColor(surfaceAt(dark ? 0.14 : 0.1, Math.min(0.08, accent.C * 0.4))),
     toolbarControl: themeColor(surfaceAt(dark ? 0.09 : 0.05, tintC * 1.3)),
@@ -1085,8 +1090,8 @@ export function createVividThemeColors(
     textMuted: themeRgbToThemeColor(textMutedRgb),
     border: themeColor(border),
     input: themeColor(input),
-    focus: themeRgbToThemeColor(accentRgb),
-    accent: themeRgbToThemeColor(accentRgb),
+    focus: accentColor,
+    accent: accentColor,
     accentForeground: themeRgbToThemeColor(accentForeground),
     secondary: themeColor(secondary),
     secondaryForeground: foregroundOn(secondaryRgb),
@@ -1095,7 +1100,7 @@ export function createVividThemeColors(
     placeholder,
     secondaryLabel: themeRgbToThemeColor(textMutedRgb),
     iconMuted: themeRgbToThemeColor(textMutedRgb),
-    update: themeRgbToThemeColor(accentRgb),
+    update: accentColor,
     updateForeground: foregroundOn(themeOklchToRgb(updateSurface)),
     updateSurface: themeColor(updateSurface),
     accentSurface: themeColor(accentSurface),
@@ -1125,7 +1130,7 @@ export function createVividThemeColors(
     sidebarBorder: themeColor(surfaceAt(dark ? 0.17 : 0.12, Math.min(0.08, accent.C * 0.4))),
     terminalBackground: themeRgbToThemeColor(canvasRgb),
     terminalForeground: themeRgbToThemeColor(textRgb),
-    terminalCursor: themeRgbToThemeColor(accentRgb),
+    terminalCursor: accentColor,
     terminalSelection: themeColor(surfaceAt(dark ? 0.18 : 0.12, Math.min(0.12, accent.C * 0.55))),
     terminalScrollbar: themeColor(surfaceAt(dark ? 0.22 : 0.16, tintC)),
     terminalScrollbarHover: themeColor(surfaceAt(dark ? 0.3 : 0.22, tintC)),

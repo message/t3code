@@ -1,13 +1,124 @@
+import { convertRgbToHsl, parse, parseHex } from "culori/fn";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { PipetteIcon } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
 import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
 import { cn } from "../../lib/utils";
 import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
-import { ColorHueSlider, ColorSaturationValuePlane } from "../ui/color-picker";
+import { Button } from "../ui/button";
+import { ColorAlphaSlider, ColorHueSlider, ColorSaturationValuePlane } from "../ui/color-picker";
 import { Input } from "../ui/input";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { toastManager } from "../ui/toast";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
+
+const COLOR_FORMATS = ["HEX", "RGB", "HSLA"] as const;
+type ColorFormat = (typeof COLOR_FORMATS)[number];
+
+// step is one wheel notch; coarse is Ctrl+wheel and Shift+arrows. digits is the stored precision.
+const RGB_CHANNELS = [
+  { id: "r", label: msg("Red"), max: 255, digits: 0, step: 1, coarse: 10 },
+  { id: "g", label: msg("Green"), max: 255, digits: 0, step: 1, coarse: 10 },
+  { id: "b", label: msg("Blue"), max: 255, digits: 0, step: 1, coarse: 10 },
+] as const;
+
+const HSLA_CHANNELS = [
+  { id: "h", label: msg("Hue"), max: 360, digits: 0, step: 1, coarse: 10 },
+  { id: "s", label: msg("Saturation"), max: 100, digits: 1, step: 1, coarse: 10 },
+  { id: "l", label: msg("Lightness"), max: 100, digits: 1, step: 1, coarse: 10 },
+  { id: "a", label: msg("Alpha"), max: 1, digits: 2, step: 0.01, coarse: 0.1 },
+] as const;
+
+type PickerChannel = (typeof RGB_CHANNELS)[number] | (typeof HSLA_CHANNELS)[number];
+type PickerHsl = { h: number; s: number; l: number };
+
+type EyeDropperWindow = Window & {
+  EyeDropper?: new () => {
+    open(options: { signal: AbortSignal }): Promise<{ sRGBHex: string }>;
+  };
+};
+
+function pickWindowPoint(controller: AbortController): Promise<{ x: number; y: number }> {
+  const { signal } = controller;
+  const overlay = document.createElement("div");
+  overlay.className =
+    "fixed inset-0 z-[1000] cursor-crosshair touch-none [-webkit-app-region:no-drag]";
+  overlay.dataset.themeEditorPanel = "";
+  overlay.dataset.themeColorSampler = "";
+
+  return new Promise((resolve, reject) => {
+    signal.addEventListener(
+      "abort",
+      () => {
+        overlay.remove();
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+    window.addEventListener("blur", () => controller.abort(), { signal });
+    overlay.addEventListener("pointerdown", (event) => event.preventDefault(), { signal });
+    overlay.addEventListener(
+      "click",
+      (event) => {
+        event.stopPropagation();
+        resolve({ x: event.clientX / window.innerWidth, y: event.clientY / window.innerHeight });
+      },
+      { once: true, signal },
+    );
+    document.body.append(overlay);
+  });
+}
+
+async function pixelImageToHex(dataUrl: string | null): Promise<string> {
+  if (!dataUrl) throw new Error("The pixel capture is empty.");
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not read the pixel capture.");
+  context.drawImage(image, 0, 0);
+  const rgba = context.getImageData(0, 0, 1, 1).data;
+  return `#${rgba.slice(0, 3).reduce((hex, channel) => hex + channel.toString(16).padStart(2, "0"), "")}`;
+}
+
+// Resolves null when the user cancels; throws only on a real capture failure.
+// Kept outside the component because React Compiler cannot lower try/finally.
+async function samplePixelHex(
+  controller: AbortController,
+  captureThemePixel: ((point: { x: number; y: number }) => Promise<string | null>) | undefined,
+  EyeDropper: EyeDropperWindow["EyeDropper"],
+): Promise<string | null> {
+  try {
+    let hex: string;
+    if (captureThemePixel) {
+      const point = await pickWindowPoint(controller);
+      hex = await pixelImageToHex(await captureThemePixel(point));
+    } else if (EyeDropper) {
+      hex = (await new EyeDropper().open({ signal: controller.signal })).sRGBHex;
+    } else {
+      return null;
+    }
+    return controller.signal.aborted ? null : hex;
+  } catch (error) {
+    if (
+      controller.signal.aborted ||
+      (error instanceof DOMException && error.name === "AbortError")
+    ) {
+      return null;
+    }
+    throw error;
+  } finally {
+    controller.abort();
+  }
+}
+
 const THEME_ROLE_LABELS: Partial<Record<ThemeColorRole, string>> = {
   canvas: msg("Background"),
   toolbar: msg("Toolbar background"),
@@ -34,21 +145,6 @@ export function getThemeRoleLabel(
   return role.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());
 }
 
-function themePickerAlphaSuffix(value: string): string {
-  const normalized = themeColorToHex(value) ?? "";
-  const alpha = normalized.length === 9 ? normalized.slice(7) : "";
-  return alpha === "ff" ? "" : alpha;
-}
-
-function normalizeThemePickerColor(value: string): string {
-  return (themeColorToHex(value) ?? "#000000").slice(0, 7);
-}
-
-function themeHexToRgb(hex: string) {
-  const numeric = Number.parseInt(normalizeThemePickerColor(hex).slice(1), 16);
-  return [numeric >> 16, (numeric >> 8) & 255, numeric & 255] as const;
-}
-
 function themeRgbToHex(value: string): string | null {
   const normalized = value
     .trim()
@@ -65,15 +161,53 @@ function themeRgbToHex(value: string): string | null {
     return null;
   }
 
-  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  return rgbChannelsToHex(channels);
+}
+
+function rgbChannelsToHex(channels: readonly number[]) {
+  return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function isShortHexColor(value: string): boolean {
   return /^#[0-9a-f]{3,4}$/i.test(value.trim());
 }
 
-function themeRgbValue(hex: string) {
-  return themeHexToRgb(hex).join(", ");
+function themeHexToRgb(hex: string) {
+  const numeric = Number.parseInt(hex.slice(1, 7), 16);
+  return [numeric >> 16, (numeric >> 8) & 255, numeric & 255] as const;
+}
+
+function pickerAlpha(value: string, hex: string): number {
+  const alpha = parse(value)?.alpha ?? parseHex(hex)?.alpha ?? 1;
+  return Math.min(1, Math.max(0, alpha));
+}
+
+function withPickerAlpha(hex: string, alpha: number): string {
+  return alpha === 1 ? hex : `rgb(${themeHexToRgb(hex).join(" ")} / ${alpha})`;
+}
+
+function getPickerHsl(hex: string, hue: number): PickerHsl {
+  const [r, g, b] = themeHexToRgb(hex);
+  const { s, l } = convertRgbToHsl({ r: r / 255, g: g / 255, b: b / 255 });
+  return { h: hue, s: s * 100, l: l * 100 };
+}
+
+// Greys carry no hue, and hex-to-HSV reports red; keep the last hue (or a calm blue) instead.
+function hexToPickerHsv(hex: string, fallbackHue: number): HsvColor {
+  const color = hexToHsv(hex);
+  return color.s === 0 ? { ...color, h: fallbackHue } : color;
+}
+
+function parsePickerColor(value: string, format: ColorFormat): string | null {
+  const input = value.trim().toLowerCase();
+  switch (format) {
+    case "HEX":
+      return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(input) ? input : null;
+    case "RGB":
+      return themeRgbToHex(input);
+    case "HSLA":
+      return /^hsla?\(.+\)$/.test(input) ? input : null;
+  }
 }
 
 // Local state updates immediately for a smooth thumb; the parent commit
@@ -107,68 +241,176 @@ function createFrameCommitter() {
 
 type FrameCommitter = ReturnType<typeof createFrameCommitter>;
 
+const WHEEL_NOTCH = 100;
+const NEUTRAL_HUE = 210;
+
+function roundTo(value: number, digits: number) {
+  const scale = 10 ** digits;
+  return Math.round(value * scale) / scale;
+}
+
+function PickerChannelField({
+  roleLabel,
+  channel,
+  value,
+  onChange,
+}: {
+  roleLabel: string;
+  channel: PickerChannel;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const locale = useFormattingLocale();
+  const [isEmpty, setIsEmpty] = useState(false);
+  const channelLabel = messages(channel.label);
+
+  // A native non-passive listener: React's onWheel is passive, so it could not stop the
+  // popover scrolling or Ctrl+wheel zooming the page.
+  const wheelRef = (element: HTMLDivElement | null) => {
+    if (!element) return;
+    let travel = 0;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      travel += event.deltaMode === 0 ? event.deltaY : Math.sign(event.deltaY) * WHEEL_NOTCH;
+      const notches = Math.trunc(travel / WHEEL_NOTCH);
+      if (notches === 0) return;
+      travel -= notches * WHEEL_NOTCH;
+      const size = event.ctrlKey ? channel.coarse : channel.step;
+      const next = Math.min(channel.max, Math.max(0, value - notches * size));
+      if (next !== value) onChange(roundTo(next, channel.digits));
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  };
+
+  return (
+    <div ref={wheelRef} className="grid min-w-0 justify-items-center gap-1">
+      <NumberField
+        format={{ maximumFractionDigits: channel.digits }}
+        locale={locale}
+        min={0}
+        max={channel.max}
+        size="sm"
+        step={channel.step}
+        smallStep={channel.step}
+        largeStep={channel.coarse}
+        value={isEmpty ? null : value}
+        onValueChange={(next) => {
+          setIsEmpty(next === null);
+          if (next !== null) onChange(roundTo(next, channel.digits));
+        }}
+        onValueCommitted={() => setIsEmpty(false)}
+      >
+        <NumberFieldGroup>
+          <NumberFieldInput
+            aria-label={gt`${{ roleLabel }} ${{ channelLabel }}`}
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={commitNumberFieldOnEnter}
+          />
+        </NumberFieldGroup>
+      </NumberField>
+      <span aria-hidden className="text-2xs font-medium text-muted-foreground">
+        {channel.id === "s" || channel.id === "l"
+          ? `${channel.id.toUpperCase()} %`
+          : channel.id.toUpperCase()}
+      </span>
+    </div>
+  );
+}
+
 function ThemeColorPickerPanel({
   label,
   value,
   committer,
   onChange,
+  onPickPixel,
 }: {
   label: string;
   value: string;
   committer: FrameCommitter;
   onChange: (value: string) => void;
+  onPickPixel: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const normalizedValue = normalizeThemePickerColor(value);
-  const alphaSuffix = themePickerAlphaSuffix(value);
-  const [hsv, setHsv] = useState(() => hexToHsv(normalizedValue));
-  const [hexDraft, setHexDraft] = useState(normalizedValue);
-  const [rgbDraft, setRgbDraft] = useState(() => themeRgbValue(normalizedValue));
-  const [isEditingText, setIsEditingText] = useState(false);
+  const hexValue = themeColorToHex(value) ?? "#000000";
+  const normalizedValue = hexValue.slice(0, 7);
+  const alpha = pickerAlpha(value, hexValue);
+  const [hsv, setHsv] = useState(() => hexToPickerHsv(normalizedValue, NEUTRAL_HUE));
+  const [format, setFormat] = useState<ColorFormat>("HEX");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [editedHsl, setEditedHsl] = useState<PickerHsl | null>(null);
   const [syncedValue, setSyncedValue] = useState(normalizedValue);
   const currentColor = hsvToHex(hsv.h, hsv.s, hsv.v);
-  const currentRgb = themeRgbValue(currentColor);
+  const currentHex = currentColor + hexValue.slice(7);
 
   if (syncedValue !== normalizedValue) {
     setSyncedValue(normalizedValue);
-    // Ignore readability-adjusted echoes while typing so drafts keep keystrokes; hsv still updates the
-    // swatch.
-    if (!isEditingText) {
-      setHexDraft(normalizedValue);
-      setRgbDraft(themeRgbValue(normalizedValue));
-    }
     // Preserve hue/saturation for echoed changes; hex-to-HSV loses them for greys, white, and black.
-    if (currentColor !== normalizedValue) setHsv(hexToHsv(normalizedValue));
+    if (currentColor !== normalizedValue) {
+      setHsv(hexToPickerHsv(normalizedValue, hsv.h));
+      setEditedHsl(null);
+    }
   }
 
   const commitHsv = (nextHsv: HsvColor) => {
     setHsv(nextHsv);
     const nextColor = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
-    setHexDraft(nextColor);
-    setRgbDraft(themeRgbValue(nextColor));
-    committer.schedule(nextColor + alphaSuffix, onChange);
+    setDraft(null);
+    setEditedHsl(null);
+    committer.schedule(withPickerAlpha(nextColor, alpha), onChange);
   };
 
-  const handleHexChange = (nextValue: string) => {
-    setHexDraft(nextValue);
-    if (!/^#[0-9a-f]{6}$/i.test(nextValue)) return;
-    const nextHsv = hexToHsv(nextValue);
-    setHsv(nextHsv);
-    setRgbDraft(themeRgbValue(nextValue));
-    onChange(nextValue.toLowerCase() + alphaSuffix);
+  const commitColor = (nextColor: string, hex: string, hsl: PickerHsl | null = null) => {
+    const nextHsv = hexToPickerHsv(hex.slice(0, 7), hsv.h);
+    setHsv(hsl ? { ...nextHsv, h: hsl.h } : nextHsv);
+    setEditedHsl(hsl);
+    committer.flush();
+    onChange(nextColor);
   };
 
-  const handleRgbChange = (nextValue: string) => {
-    setRgbDraft(nextValue);
-    const nextColor = themeRgbToHex(nextValue);
-    if (!nextColor) return;
-    setHsv(hexToHsv(nextColor));
-    setHexDraft(nextColor);
-    onChange(nextColor + alphaSuffix);
+  const commitTextColor = (nextValue: string): boolean => {
+    const nextColor = parsePickerColor(nextValue, format);
+    if (!nextColor) return false;
+    const hex = format === "HSLA" ? themeColorToHex(nextColor) : nextColor;
+    if (!hex) return false;
+    commitColor(
+      format !== "HSLA" && hex.length === 7 ? withPickerAlpha(hex, alpha) : nextColor,
+      hex,
+    );
+    return true;
   };
+
+  const [r, g, b] = themeHexToRgb(currentHex);
+  const rgb = { r, g, b };
+  const hsla = { ...(editedHsl ?? getPickerHsl(currentHex, hsv.h)), a: alpha };
+  const channels =
+    format === "RGB"
+      ? RGB_CHANNELS.map((channel) => ({
+          channel,
+          value: rgb[channel.id],
+          onChange(next: number) {
+            const nextRgb = { ...rgb, [channel.id]: next };
+            const hex = rgbChannelsToHex([nextRgb.r, nextRgb.g, nextRgb.b]);
+            commitColor(withPickerAlpha(hex, alpha), hex);
+          },
+        }))
+      : HSLA_CHANNELS.map((channel) => ({
+          channel,
+          value: hsla[channel.id],
+          onChange(next: number) {
+            const { a, ...hsl } = { ...hsla, [channel.id]: next };
+            const color = `hsl(${hsl.h} ${hsl.s}% ${hsl.l}% / ${a})`;
+            const hex = themeColorToHex(color);
+            if (hex) commitColor(color, hex, hsl);
+          },
+        }));
+
+  const pickPixelLabel = gt`Sample a pixel`;
 
   return (
-    <div className="w-72">
+    <div className="w-80 max-w-[calc(100vw-2rem)]">
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
         <div className="min-w-0">
           <p className="truncate text-xs font-semibold text-foreground">{label}</p>
@@ -176,10 +418,27 @@ function ThemeColorPickerPanel({
             <T>Choose a color</T>
           </p>
         </div>
-        <span
-          className="size-7 shrink-0 rounded-full shadow-sm"
-          style={{ backgroundColor: currentColor }}
-        />
+        <div className="flex items-center gap-2">
+          {onPickPixel && (
+            <SharedTooltipTrigger
+              label={pickPixelLabel}
+              render={
+                <Button
+                  aria-label={pickPixelLabel}
+                  onClick={onPickPixel}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <PipetteIcon />
+                </Button>
+              }
+            />
+          )}
+          <span
+            className="size-7 shrink-0 rounded-full shadow-sm"
+            style={{ backgroundColor: currentHex }}
+          />
+        </div>
       </div>
       <div className="grid gap-3 px-3 pb-3 pt-3">
         <ColorSaturationValuePlane
@@ -194,55 +453,66 @@ function ThemeColorPickerPanel({
           onChange={(h) => commitHsv({ ...hsv, h })}
           onInteractionEnd={committer.flush}
         />
-        <div className="grid grid-cols-[1fr_1.2fr] gap-2">
-          <label className="grid min-w-0 gap-1">
-            <span className="px-1 text-3xs font-semibold uppercase tracking-widest text-muted-foreground">
-              HEX
-            </span>
-            <span className="flex min-w-0 items-center gap-2 rounded-lg border border-input bg-background px-2 focus-within:border-ring">
-              <span
-                className="size-3.5 shrink-0 rounded-full"
-                style={{ backgroundColor: currentColor }}
-              />
-              <input
-                aria-label={gt`${{ label }} picker hex value`}
-                className="h-8 min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground outline-none"
-                onBlur={() => {
-                  setIsEditingText(false);
-                  setHexDraft(currentColor);
-                  setRgbDraft(currentRgb);
-                }}
-                onChange={(event) => handleHexChange(event.currentTarget.value)}
-                onFocus={() => {
-                  setIsEditingText(true);
-                }}
-                spellCheck={false}
-                value={hexDraft}
-              />
-            </span>
-          </label>
-          <label className="grid min-w-0 gap-1">
-            <span className="px-1 text-3xs font-semibold uppercase tracking-widest text-muted-foreground">
-              RGB
-            </span>
-            <span className="flex min-w-0 items-center rounded-lg border border-input bg-background px-2 focus-within:border-ring">
-              <input
-                aria-label={gt`${{ label }} picker RGB value`}
-                className="h-8 min-w-0 flex-1 bg-transparent font-mono text-xs text-foreground outline-none"
-                onBlur={() => {
-                  setIsEditingText(false);
-                  setHexDraft(currentColor);
-                  setRgbDraft(currentRgb);
-                }}
-                onChange={(event) => handleRgbChange(event.currentTarget.value)}
-                onFocus={() => {
-                  setIsEditingText(true);
-                }}
-                spellCheck={false}
-                value={rgbDraft}
-              />
-            </span>
-          </label>
+        <ColorAlphaSlider
+          label={gt`${{ label }} opacity`}
+          value={alpha}
+          color={currentColor}
+          onChange={(nextAlpha) =>
+            committer.schedule(withPickerAlpha(currentColor, nextAlpha), onChange)
+          }
+          onInteractionEnd={committer.flush}
+        />
+        <div className="grid gap-1.5">
+          <ToggleGroup
+            aria-label={gt`Color format`}
+            value={[format]}
+            onValueChange={(next) => {
+              const nextFormat = COLOR_FORMATS.find((format) => format === next[0]);
+              if (!nextFormat) return;
+              setDraft(null);
+              setFormat(nextFormat);
+            }}
+          >
+            {COLOR_FORMATS.map((format) => (
+              <Toggle key={format} value={format}>
+                {format}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+          {format === "HEX" ? (
+            <Input
+              aria-label={gt`${{ label }} picker ${{ format }} value`}
+              font="mono"
+              nativeInput
+              onBlur={() => setDraft(null)}
+              onChange={(event) => {
+                const nextValue = event.currentTarget.value;
+                setDraft(nextValue);
+                commitTextColor(nextValue);
+              }}
+              onFocus={(event) => event.currentTarget.select()}
+              size="sm"
+              spellCheck={false}
+              value={draft ?? currentHex}
+            />
+          ) : (
+            <div
+              className={cn("grid gap-2", format === "RGB" ? "grid-cols-3" : "grid-cols-4")}
+              onPasteCapture={(event) => {
+                if (commitTextColor(event.clipboardData.getData("text"))) event.preventDefault();
+              }}
+            >
+              {channels.map(({ channel, value, onChange }) => (
+                <PickerChannelField
+                  key={channel.id}
+                  roleLabel={label}
+                  channel={channel}
+                  value={value}
+                  onChange={onChange}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -266,12 +536,45 @@ function ThemeColorPicker({
 }) {
   const gt = useGT();
   const [committer] = useState(createFrameCommitter);
+  const [isSampling, setIsSampling] = useState(false);
+  const eyeDropperRef = useRef<AbortController | null>(null);
+  const EyeDropper = (window as EyeDropperWindow).EyeDropper;
+  // Electron on Linux exposes EyeDropper but cancels before the selection UI opens.
+  const captureThemePixel = window.desktopBridge?.captureThemePixel;
   // Escape reverts the edit, so commits after it (the pending frame flushed on close, or a drag
   // still firing through the exit animation) are dropped instead of landing on the restored colors.
   const cancelledRef = useRef(false);
-  // Unmounting with the popover open (the editor closes mid-drag) never fires onOpenChange.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes the frame committer on unmount, since an open popover never fires onOpenChange
-  useEffect(() => committer.flush, [committer]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases picker interactions when the editor unmounts without closing the popover
+  useEffect(() => {
+    return () => {
+      eyeDropperRef.current?.abort();
+      eyeDropperRef.current = null;
+      committer.flush();
+    };
+  }, [committer]);
+
+  const pickPixel = async () => {
+    if ((!captureThemePixel && !EyeDropper) || eyeDropperRef.current) return;
+    const controller = new AbortController();
+    eyeDropperRef.current = controller;
+    setIsSampling(true);
+    let hex: string | null = null;
+    let failed = false;
+    try {
+      hex = await samplePixelHex(controller, captureThemePixel, EyeDropper);
+    } catch {
+      failed = true;
+    }
+    if (hex) {
+      committer.flush();
+      onChange(withPickerAlpha(hex, pickerAlpha(value, themeColorToHex(value) ?? "#000000")));
+    }
+    if (failed) toastManager.add({ type: "error", title: gt`Could not sample a pixel` });
+    if (eyeDropperRef.current === controller) {
+      eyeDropperRef.current = null;
+      setIsSampling(false);
+    }
+  };
   return (
     <Popover
       onOpenChange={(open, eventDetails) => {
@@ -284,11 +587,27 @@ function ThemeColorPicker({
         ) {
           return eventDetails.cancel();
         }
-        cancelledRef.current = !open && eventDetails.reason === "escape-key";
+        const isEscape = !open && eventDetails.reason === "escape-key";
+        if (isEscape && eyeDropperRef.current) {
+          eyeDropperRef.current.abort();
+          return eventDetails.cancel();
+        }
+        if (
+          !open &&
+          captureThemePixel &&
+          eyeDropperRef.current &&
+          eventDetails.reason === "outside-press"
+        ) {
+          return eventDetails.cancel();
+        }
+        cancelledRef.current = isEscape;
         if (open) {
           onEditStart?.();
           return;
         }
+        eyeDropperRef.current?.abort();
+        eyeDropperRef.current = null;
+        setIsSampling(false);
         committer.flush();
         if (cancelledRef.current) onEditCancel?.();
       }}
@@ -316,6 +635,7 @@ function ThemeColorPicker({
       />
       <PopoverPopup
         align="end"
+        data-theme-color-sampling={isSampling ? "" : undefined}
         padding="none"
         data-theme-editor-panel=""
         side="bottom"
@@ -327,6 +647,7 @@ function ThemeColorPicker({
           onChange={(nextValue) => {
             if (!cancelledRef.current) onChange(nextValue);
           }}
+          onPickPixel={captureThemePixel || EyeDropper ? pickPixel : undefined}
           value={value}
         />
       </PopoverPopup>
