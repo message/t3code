@@ -192,7 +192,10 @@ export function SidebarSectionHeader(props: {
         accessory={<SectionCount count={props.count} />}
       >
         {props.shimmer ? (
-          <span ref={observeVisibleAnimation} className="relative block truncate">
+          <span
+            ref={observeVisibleAnimation}
+            className="relative block truncate text-sidebar-muted-foreground"
+          >
             {props.label}
             <ActivityShimmerOverlay>{props.label}</ActivityShimmerOverlay>
           </span>
