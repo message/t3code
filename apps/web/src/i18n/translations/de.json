@@ -2683,6 +2683,7 @@
   "276c164b589875ce": "Umgebung",
   "5ddfcfbf50681002": "Branch und Worktree",
   "5f4b5c713e83e97f": "Laufende Terminals",
+  "31a6fbfc95b4d80f": "Laufende Server",
   "cf8ae88059c0f90f": "Pull Request",
   "aa9d6b9fc5e5238a": "Verknüpfte Issues",
   "f6ee86dff72ea9ff": "Anbieter",
@@ -21684,6 +21685,16 @@
       {
         "one": [0, " Subagent läuft"],
         "other": [0, " Subagenten laufen"]
+      }
+    ]
+  ],
+  "294ea104b6d88c2e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Server läuft auf Port ", ["ports"]],
+        "other": [["count"], " Server laufen auf den Ports ", ["ports"]]
       }
     ]
   ],

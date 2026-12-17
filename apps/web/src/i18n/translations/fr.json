@@ -2677,6 +2677,7 @@
   "276c164b589875ce": "Environnement",
   "5ddfcfbf50681002": "Branche et worktree",
   "5f4b5c713e83e97f": "Terminaux en cours",
+  "31a6fbfc95b4d80f": "Serveurs en cours d'exécution",
   "cf8ae88059c0f90f": "Pull request",
   "aa9d6b9fc5e5238a": "Tickets associés",
   "f6ee86dff72ea9ff": "Fournisseur",
@@ -21720,6 +21721,16 @@
       {
         "one": [0, " sous-agent en cours"],
         "other": [0, " sous-agents en cours"]
+      }
+    ]
+  ],
+  "294ea104b6d88c2e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Serveur en cours d'exécution sur le port ", ["ports"]],
+        "other": [["count"], " serveurs en cours d'exécution sur les ports ", ["ports"]]
       }
     ]
   ],

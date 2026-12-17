@@ -57,6 +57,7 @@ import {
   GitBranchIcon,
   PinIcon,
   PinOffIcon,
+  ServerIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -145,6 +146,7 @@ import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import { useThreadDiscoveredPorts } from "../../portDiscoveryState";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -1066,6 +1068,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
   const terminalProcessCount = runningTerminalIds.length;
+  // Listening ports come from a host scan that runs only while someone subscribes, so a hidden item must not.
+  const watchesServers =
+    !props.preview && !props.layout.hidden.some((token) => token.id === "servers");
+  const serverPorts = [
+    ...new Set(
+      useThreadDiscoveredPorts({
+        environmentId: watchesServers ? thread.environmentId : null,
+        threadId: thread.id,
+      }).map((server) => server.port),
+    ),
+  ].toSorted((a, b) => a - b);
   const hasUnsentDraft = useThreadHasUnsentDraft(props.isRouteThread ? null : threadRef);
   const handleDiscardDraftClick = (event: ReactMouseEvent) => {
     event.preventDefault();
@@ -1606,6 +1619,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
+  const serversLabel = gt`${plural(
+    { count: serverPorts.length },
+    {
+      one: part`Server running on port ${{ ports: serverPorts.join(", ") }}`,
+      other: part`${{ count: serverPorts.length }} servers running on ports ${{ ports: serverPorts.join(", ") }}`,
+    },
+  )}`;
+  const serversBadge =
+    serverPorts.length > 0 ? (
+      <SharedTooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={serversLabel}
+            data-testid={`sidebar-servers-${thread.id}`}
+            className="inline-flex shrink-0 items-center"
+          />
+        }
+        side="top"
+        label={serversLabel}
+      >
+        <ServerIcon aria-hidden className="size-3.5 shrink-0 text-info" />
+      </SharedTooltipTrigger>
+    ) : null;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1679,6 +1716,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         );
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;
+      case "servers":
+        return serversBadge;
       case "subagents":
         return subagentsBadge;
       case "pullRequest":
@@ -1967,6 +2006,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
+            {multiline || !shows("servers") ? null : serversBadge}
             {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
