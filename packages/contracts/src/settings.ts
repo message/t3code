@@ -596,8 +596,7 @@ export const ClientSettingsSchema = Schema.Struct({
   threadDetailsOrder: Schema.Array(Schema.String).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
-  // Sidebar thread row item ids per line ("top", "title", "bottom", "hidden"). Ids missing from
-  // every line use the client's default line, so new items appear and unknown ids survive a downgrade.
+  // Sidebar item ids by line, with "rows" listing visible line ids in display order.
   sidebarRowLayout: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),

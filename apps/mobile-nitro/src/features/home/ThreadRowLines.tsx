@@ -2,6 +2,8 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { ThreadRowProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   resolveSidebarRowLines,
+  sidebarRowLineTokens,
+  sidebarRowVisibleLines,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
@@ -113,7 +115,6 @@ const BADGE_PRESSABLE_LAYOUT = {
 };
 const FADE_OPACITY = 0.55;
 const FADE_STYLE = { opacity: FADE_OPACITY } as const;
-const VISIBLE_ROW_LINES = ["top", "middle", "bottom"] as const;
 
 export interface ThreadRowPrDisplay {
   readonly icon: string;
@@ -421,9 +422,13 @@ export function ThreadRowLines(props: {
   const theme = useTheme();
   const { content, layout } = props;
   const status = props.status ?? null;
+  const visibleLines = sidebarRowVisibleLines(layout);
+  const firstLine = visibleLines[0]!;
   const titleLine =
-    VISIBLE_ROW_LINES.find((line) => layout[line].some((token) => token.id === "title")) ?? "top";
-  const titleLineIndex = VISIBLE_ROW_LINES.indexOf(titleLine);
+    visibleLines.find((line) =>
+      sidebarRowLineTokens(layout, line).some((token) => token.id === "title"),
+    ) ?? firstLine;
+  const titleLineIndex = visibleLines.indexOf(titleLine);
   const nodes = new Map<SidebarRowToken, ReactNode>();
   const itemNode = (token: SidebarRowToken) => {
     if (nodes.has(token)) return nodes.get(token);
@@ -438,11 +443,11 @@ export function ThreadRowLines(props: {
     nodes.set(token, node);
     return node;
   };
-  // A failed run's error takes the line under the title, even when that line would fold. It
-  // replaces the line's text items and keeps its badges.
-  const errorLine = props.error ? (titleLine === "bottom" ? "middle" : "bottom") : null;
+  // The error replaces text in the last metadata row. With one row it sits below the title.
+  const errorLine = props.error ? visibleLines.findLast((line) => line !== titleLine) : undefined;
   const resolvedLines = resolveSidebarRowLines({
     lines: layout,
+    visibleLines,
     titleLine,
     keepLines: errorLine ? [...layout.keepLines, errorLine] : layout.keepLines,
     hasContent: (token) => itemNode(token) !== null,
@@ -453,18 +458,20 @@ export function ThreadRowLines(props: {
       : resolvedLines;
 
   // The time ends the top line by default and then sits in the trailing slot, after the icons.
-  const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
+  const lastToken = sidebarRowLineTokens(layout, firstLine).at(-1);
+  const slotTime = lastToken?.id === "time" ? lastToken : undefined;
   // A hidden time leaves the status in the trailing slot, so a status is never lost.
-  const timeShown = VISIBLE_ROW_LINES.some((line) =>
-    layout[line].some((token) => token.id === "time"),
+  const timeShown = visibleLines.some((line) =>
+    sidebarRowLineTokens(layout, line).some((token) => token.id === "time"),
   );
   const trailing = slotTime ? itemNode(slotTime) : timeShown ? null : status;
   const showsTopTrailing = trailing !== null || Boolean(props.topTrailing);
   // Lines under the title start where the title text does.
-  const hasLeadingProjectIcon = layout[titleLine]
+  const titleTokens = sidebarRowLineTokens(layout, titleLine);
+  const hasLeadingProjectIcon = titleTokens
     .slice(
       0,
-      layout[titleLine].findIndex((token) => token.id === "title"),
+      titleTokens.findIndex((token) => token.id === "title"),
     )
     .some((token) => token.id === "projectIcon" && content.project !== null);
 
@@ -499,16 +506,29 @@ export function ThreadRowLines(props: {
       );
     });
 
-  const firstLine = VISIBLE_ROW_LINES.find((line) => lines[line] !== null);
+  const errorText = props.error ? (
+    <Text
+      fontSize={13}
+      lineHeight={METADATA_LINE_HEIGHT}
+      color={props.error.color}
+      numberOfLines={1}
+      iosRenderer="core-text"
+      ellipsizeMode="tail"
+      layout={FLEX_GROW_LAYOUT}
+    >
+      {props.error.text}
+    </Text>
+  ) : null;
+
   return (
     <>
-      {VISIBLE_ROW_LINES.map((line, lineIndex) => {
+      {visibleLines.map((line, lineIndex) => {
         const tokens = lines[line];
-        if (tokens === null) return null;
+        if (!tokens) return null;
         const first = line === firstLine;
         const isTitleLine = line === titleLine;
         const shown =
-          line === "top" && slotTime ? tokens.filter((token) => token !== slotTime) : tokens;
+          line === firstLine && slotTime ? tokens.filter((token) => token !== slotTime) : tokens;
         return (
           <View key={line}>
             <View
@@ -520,17 +540,7 @@ export function ThreadRowLines(props: {
             >
               {line === errorLine && props.error ? (
                 <>
-                  <Text
-                    fontSize={13}
-                    lineHeight={METADATA_LINE_HEIGHT}
-                    color={props.error.color}
-                    numberOfLines={1}
-                    iosRenderer="core-text"
-                    ellipsizeMode="tail"
-                    layout={FLEX_GROW_LAYOUT}
-                  >
-                    {props.error.text}
-                  </Text>
+                  {errorText}
                   {renderItems(
                     shown.filter((token) => !isTextItem(token) && token.id !== "spacer"),
                     isTitleLine,
@@ -539,13 +549,16 @@ export function ThreadRowLines(props: {
               ) : (
                 renderItems(shown, isTitleLine)
               )}
-              {line === "top" && showsTopTrailing ? (
+              {line === firstLine && showsTopTrailing ? (
                 <View layout={isTitleLine ? TITLE_TRAILING_LAYOUT : METADATA_TRAILING_LAYOUT}>
                   {props.topTrailing}
                   {trailing}
                 </View>
               ) : null}
             </View>
+            {isTitleLine && errorLine === undefined && errorText ? (
+              <View layout={lineLayout(false, false, hasLeadingProjectIcon)}>{errorText}</View>
+            ) : null}
             {isTitleLine && props.belowTitle ? props.belowTitle : null}
           </View>
         );

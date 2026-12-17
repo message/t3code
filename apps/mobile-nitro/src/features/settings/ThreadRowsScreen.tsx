@@ -10,17 +10,21 @@ import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-li
 import { resolveThreadProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
+  addSidebarRowLine,
   findSidebarRowToken,
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
+  removeSidebarRowLine,
   resolveSidebarRowLayout,
-  setSidebarRowLineKept,
+  setSidebarRowLinesKept,
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
   sidebarRowItemForms,
   sidebarRowLayoutEditedAt,
+  sidebarRowLineTokens,
+  sidebarRowVisibleLines,
   storedSidebarRowLayout,
   withoutSidebarRowItem,
   type SidebarRowItemForm,
@@ -61,8 +65,6 @@ const FALLBACK_PROVIDERS: ReadonlyArray<ThreadListProvider> = [
     iconUrl: undefined,
   },
 ];
-const LINES: ReadonlyArray<SidebarRowLine> = ["top", "middle", "bottom", "hidden"];
-
 const SKETCH_ROWS = [
   { key: "full", lines: [true, true, true] },
   { key: "title-only", lines: [false, true, false] },
@@ -223,16 +225,21 @@ export function ThreadRowsScreen() {
   };
 
   const setSameHeight = (value: boolean) =>
-    edit((current) =>
-      setSidebarRowLineKept(setSidebarRowLineKept(current, "middle", value), "bottom", value),
-    );
+    edit((current) => setSidebarRowLinesKept(current, value));
 
-  const lineLabels: Record<SidebarRowLine, string> = {
-    top: m(msg({ context: "thread row line" })`Top`),
-    middle: m(msg({ context: "thread row line" })`Middle`),
-    bottom: m(msg({ context: "thread row line" })`Bottom`),
-    hidden: m(msg({ context: "thread row item that is not shown" })`Hidden`),
-  };
+  const visibleLines = sidebarRowVisibleLines(layout);
+  const lines = [...visibleLines, "hidden"] as const;
+  const lineLabels = Object.fromEntries(
+    lines.map(
+      (line, index) =>
+        [
+          line,
+          line === "hidden"
+            ? m(msg({ context: "thread row item that is not shown" })`Hidden`)
+            : m(msg`Row ${{ number: index + 1 }}`),
+        ] as const,
+    ),
+  ) as Record<SidebarRowLine, string>;
 
   // The shared sample threads cover every status; Randomize draws a mix the layout was not tuned for.
   const environments = useAtomValue(workspaceConnections.environmentsAtom);
@@ -291,11 +298,11 @@ export function ThreadRowsScreen() {
     if (position >= 0 && position < lineTokens.length - 1) {
       items.push({ id: "move:right", title: m(msg("Move right")), group: "order", on: false });
     }
-    for (const targetLine of ["top", "middle", "bottom"] as const) {
+    for (const targetLine of visibleLines) {
       if (targetLine === line) continue;
       items.push({
         id: `line:${targetLine}`,
-        title: m(msg`Move to ${{ line: lineLabels[targetLine] }}`),
+        title: m(msg`Move to ${{ line: lineLabels[targetLine]! }}`),
         group: "lines",
         on: false,
       });
@@ -319,7 +326,7 @@ export function ThreadRowsScreen() {
     return items;
   };
 
-  const handleChipAction = (line: SidebarRowLine, token: SidebarRowToken, actionId: string) => {
+  const handleChipAction = (token: SidebarRowToken, actionId: string) => {
     if (actionId.startsWith("form:")) {
       const form = actionId.slice(5) as SidebarRowItemForm;
       edit((current) => setSidebarRowTokenForm(current, token.key, form));
@@ -337,7 +344,7 @@ export function ThreadRowsScreen() {
     if (actionId.startsWith("line:")) {
       const targetLine = actionId.slice(5) as SidebarRowLine;
       edit((current) =>
-        moveSidebarRowToken(current, token.key, targetLine, current[targetLine].length),
+        moveSidebarRowToken(current, token.key, targetLine, Number.POSITIVE_INFINITY),
       );
     }
   };
@@ -456,8 +463,8 @@ export function ThreadRowsScreen() {
         title={m(msg("Layout"))}
         footer={m(msg("Tap any item to move it between lines, reorder it, or change its style."))}
       >
-        {LINES.map((line) => {
-          const tokens = rowLayout[line];
+        {lines.map((line) => {
+          const tokens = sidebarRowLineTokens(rowLayout, line);
           return (
             <View
               key={line}
@@ -477,7 +484,7 @@ export function ThreadRowsScreen() {
                 color={theme.secondary}
                 layout={{ width: 56, paddingTop: 6 }}
               >
-                {lineLabels[line]}
+                {lineLabels[line]!}
               </Text>
               <View
                 layout={{
@@ -525,22 +532,66 @@ export function ThreadRowsScreen() {
                       <Icon name="chevron.up.chevron.down" size={10} color={theme.tertiary} />
                       <MenuOverlay
                         items={chipMenuItems(line, token, tokens)}
-                        onSelect={(id) => handleChipAction(line, token, id)}
+                        onSelect={(id) => handleChipAction(token, id)}
                       />
                     </View>
                   ))
                 )}
               </View>
+              {line !== "hidden" ? (
+                <View
+                  layout={{
+                    width: 44,
+                    height: 44,
+                    marginTop: -7,
+                    marginBottom: -7,
+                    marginRight: -7,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Icon name="ellipsis" size={16} color={theme.secondary} />
+                  <MenuOverlay
+                    accessibilityTitle={m(msg`Options for ${{ item: lineLabels[line]! }}`)}
+                    items={[
+                      {
+                        id: "spacer",
+                        title: m(msg("Add spacer")),
+                        systemImage: "plus",
+                        group: "layout",
+                        on: false,
+                      },
+                      ...(visibleLines.length > 1
+                        ? [
+                            {
+                              id: "remove",
+                              title: m(msg`Remove ${{ row: lineLabels[line]! }}`),
+                              systemImage: "xmark",
+                              group: "remove",
+                              on: false,
+                            },
+                          ]
+                        : []),
+                    ]}
+                    onSelect={(id) => {
+                      if (id === "remove") {
+                        edit((current) => removeSidebarRowLine(current, line));
+                      } else if (id === "spacer") {
+                        edit(
+                          (current) =>
+                            insertSidebarRowSpacer(current, line, Number.POSITIVE_INFINITY).layout,
+                        );
+                      }
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
           );
         })}
         <Pressable
-          key="add-spacer"
-          onPress={() =>
-            edit(
-              (current) => insertSidebarRowSpacer(current, "bottom", current.bottom.length).layout,
-            )
-          }
+          key="add-row"
+          onPress={() => edit(addSidebarRowLine)}
           layout={{
             flexDirection: "row",
             alignItems: "center",
@@ -553,7 +604,7 @@ export function ThreadRowsScreen() {
         >
           <Icon name="plus" size={14} color={theme.primaryText} />
           <Text fontSize={15} fontWeight="medium" color={theme.primaryText}>
-            {m(msg("Add spacer"))}
+            {m(msg("Add row"))}
           </Text>
         </Pressable>
       </GroupedSection>

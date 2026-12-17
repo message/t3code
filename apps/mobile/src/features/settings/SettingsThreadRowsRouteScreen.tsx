@@ -11,20 +11,23 @@ import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/th
 import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   SIDEBAR_ROW_ITEMS,
+  addSidebarRowLine,
   findSidebarRowToken,
   insertSidebarRowSpacer,
   isDefaultSidebarRowLayout,
   moveSidebarRowToken,
   resolveSidebarRowLayout,
-  setSidebarRowLineKept,
+  setSidebarRowLinesKept,
   setSidebarRowTokenForm,
   sidebarRowItemForms,
   sidebarRowLayoutEditedAt,
+  sidebarRowVisibleLines,
   storedSidebarRowLayout,
   withoutSidebarRowItem,
   type SidebarRowItemForm,
   type SidebarRowLayout,
   type SidebarRowToken,
+  type SidebarRowVisibleLine,
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
   previewThreads,
@@ -225,7 +228,7 @@ export function SettingsThreadRowsRouteScreen() {
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const sampleChipContent = useSampleChipContent();
   const [dragging, setDragging] = useState(false);
-  const [formKey, setFormKey] = useState<string | null>(null);
+  const [itemKey, setItemKey] = useState<string | null>(null);
   const [several, setSeveral] = useState<boolean | null>(null);
   const [seed, setSeed] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -291,12 +294,14 @@ export function SettingsThreadRowsRouteScreen() {
     });
   };
   const sameHeight = layout.keepLines.length > 0;
-  const formItem = formKey ? findSidebarRowToken(layout, formKey) : null;
-  const formToken = formItem?.token;
+  const selectedItem = itemKey ? findSidebarRowToken(layout, itemKey) : null;
+  const destinations = selectedItem
+    ? sidebarRowVisibleLines(layout).flatMap((line, index) =>
+        line === selectedItem.line ? [] : [{ line, title: gt`Row ${{ number: index + 1 }}` }],
+      )
+    : [];
   const setSameHeight = (value: boolean) =>
-    edit((current) =>
-      setSidebarRowLineKept(setSidebarRowLineKept(current, "middle", value), "bottom", value),
-    );
+    edit((current) => setSidebarRowLinesKept(current, value));
 
   return (
     <SettingsScreen title={gt`Thread rows`}>
@@ -437,12 +442,12 @@ export function SettingsThreadRowsRouteScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Add spacer`}
-              disabled={!ready}
+              disabled={!ready || dragging}
               onPress={() =>
-                edit(
-                  (current) =>
-                    insertSidebarRowSpacer(current, "bottom", Number.POSITIVE_INFINITY).layout,
-                )
+                edit((current) => {
+                  const last = sidebarRowVisibleLines(current).at(-1)!;
+                  return insertSidebarRowSpacer(current, last, Number.POSITIVE_INFINITY).layout;
+                })
               }
               className="-my-4 flex-row items-center gap-1 px-2 py-4 active:opacity-60"
               style={{ opacity: ready ? 1 : 0.4 }}
@@ -453,7 +458,7 @@ export function SettingsThreadRowsRouteScreen() {
               </Text>
             </Pressable>
           }
-          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title, Branch or Environment to change how it shows. A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.`}
+          footer={gt`Touch and hold an item to drag it, or tap it for options. A thread's status shows in place of its time. With the time hidden, the status stays at the end of the first row.`}
         >
           <ThreadRowLayoutLanes
             layout={layout}
@@ -461,7 +466,15 @@ export function SettingsThreadRowsRouteScreen() {
             edit={edit}
             sample={sampleChipContent}
             onDragActiveChange={setDragging}
-            onChooseForm={(token) => setFormKey(token.key)}
+            onChooseItem={(token) => setItemKey(token.key)}
+          />
+          <Button
+            label={gt`Add row`}
+            icon="plus"
+            tone="text"
+            fullWidth
+            disabled={!ready || dragging}
+            onPress={() => edit(addSidebarRowLine)}
           />
         </SettingsSection>
         <View className="gap-2">
@@ -546,27 +559,38 @@ export function SettingsThreadRowsRouteScreen() {
           ) : null}
         </SettingsSection>
       </ScreenScrollView>
-      {formToken?.form ? (
-        <ItemFormSheet
-          token={formToken}
-          form={formToken.form}
+      {selectedItem ? (
+        <ItemOptionsSheet
+          token={selectedItem.token}
+          destinations={destinations}
           content={sampleChipContent}
           disabled={!ready}
           onChoose={(form) =>
-            edit((current) => setSidebarRowTokenForm(current, formToken.key, form))
+            edit((current) => setSidebarRowTokenForm(current, selectedItem.token.key, form))
           }
+          onMove={(line) => {
+            edit((current) =>
+              moveSidebarRowToken(current, selectedItem.token.key, line, Number.POSITIVE_INFINITY),
+            );
+            setItemKey(null);
+          }}
           onHide={
             // Every row needs its title, so it cannot be hidden.
-            formItem?.line === "hidden" || formToken.id === "title"
+            selectedItem.line === "hidden" || selectedItem.token.id === "title"
               ? null
               : () => {
                   edit((current) =>
-                    moveSidebarRowToken(current, formToken.key, "hidden", Number.POSITIVE_INFINITY),
+                    moveSidebarRowToken(
+                      current,
+                      selectedItem.token.key,
+                      "hidden",
+                      Number.POSITIVE_INFINITY,
+                    ),
                   );
-                  setFormKey(null);
+                  setItemKey(null);
                 }
           }
-          onClose={() => setFormKey(null)}
+          onClose={() => setItemKey(null)}
         />
       ) : null}
     </SettingsScreen>
@@ -577,12 +601,16 @@ export function SettingsThreadRowsRouteScreen() {
 const FORM_ORDER: ReadonlyArray<SidebarRowItemForm> = ["compact", "wide", "truncate", "wrap"];
 
 /** Icon only keeps a name, such as a computer's, off the thread list; Title can wrap or not. */
-function ItemFormSheet(props: {
+function ItemOptionsSheet(props: {
   readonly token: SidebarRowToken;
-  readonly form: SidebarRowItemForm;
+  readonly destinations: ReadonlyArray<{
+    readonly line: SidebarRowVisibleLine;
+    readonly title: string;
+  }>;
   readonly content: ThreadRowItemContent;
   readonly disabled: boolean;
   readonly onChoose: (form: SidebarRowItemForm) => void;
+  readonly onMove: (line: SidebarRowVisibleLine) => void;
   /** Null when the item is already hidden. */
   readonly onHide: (() => void) | null;
   readonly onClose: () => void;
@@ -607,44 +635,66 @@ function ItemFormSheet(props: {
       SIDEBAR_ROW_ITEMS[0].label,
   );
   return (
-    <Sheet title={gt`Show ${{ item: name }} as`} onClose={props.onClose}>
+    <Sheet title={name} onClose={props.onClose}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-4 px-5 pt-2 pb-8"
       >
-        <View className="flex-row gap-2.5">
-          {forms.map((form) => (
-            <PictureChoice
-              key={form}
-              label={formLabel(form)}
-              picture={
-                <View className="h-16 items-center justify-center overflow-hidden rounded-xl bg-screen px-3">
-                  <View
-                    className={cn(
-                      "max-w-full flex-row items-center",
-                      props.token.id === "title" && "w-full",
-                    )}
-                  >
-                    {props.token.id === "title" ? (
-                      <View className="flex-1">
-                        {threadRowItemNode({ ...props.token, form }, props.content, m)}
-                      </View>
-                    ) : (
-                      threadRowItemNode({ ...props.token, form }, props.content, m)
-                    )}
+        {forms.length > 0 ? (
+          <View className="flex-row gap-2.5">
+            {forms.map((form) => (
+              <PictureChoice
+                key={form}
+                label={formLabel(form)}
+                picture={
+                  <View className="h-16 items-center justify-center overflow-hidden rounded-xl bg-screen px-3">
+                    <View
+                      className={cn(
+                        "max-w-full flex-row items-center",
+                        props.token.id === "title" && "w-full",
+                      )}
+                    >
+                      {props.token.id === "title" ? (
+                        <View className="flex-1">
+                          {threadRowItemNode({ ...props.token, form }, props.content, m)}
+                        </View>
+                      ) : (
+                        threadRowItemNode({ ...props.token, form }, props.content, m)
+                      )}
+                    </View>
                   </View>
-                </View>
-              }
-              selected={props.form === form}
-              disabled={props.disabled}
-              onPress={() => props.onChoose(form)}
-            />
-          ))}
-        </View>
+                }
+                selected={props.token.form === form}
+                disabled={props.disabled}
+                onPress={() => props.onChoose(form)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {props.destinations.length > 0 ? (
+          <View className="rounded-full bg-grouped-card">
+            <Menu
+              title={gt`Move to row`}
+              actions={props.destinations.map(({ line, title }) => ({ id: line, title }))}
+              onPressAction={({ nativeEvent }) => {
+                const destination = props.destinations.find(
+                  ({ line }) => line === nativeEvent.event,
+                );
+                if (destination) props.onMove(destination.line);
+              }}
+            >
+              <SettingsRow label={gt`Move to row`} icon="arrow.right" disabled={props.disabled} />
+            </Menu>
+          </View>
+        ) : null}
         {props.onHide ? (
           <View className="rounded-full bg-grouped-card">
             <Button
-              label={gt`Hide ${{ item: name }}`}
+              label={
+                props.token.id === "spacer"
+                  ? gt`Remove ${{ item: name }}`
+                  : gt`Hide ${{ item: name }}`
+              }
               tone="text"
               fullWidth
               disabled={props.disabled}

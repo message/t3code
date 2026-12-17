@@ -1,5 +1,25 @@
-export const SIDEBAR_ROW_LINES = ["top", "middle", "bottom", "hidden"] as const;
-export type SidebarRowLine = (typeof SIDEBAR_ROW_LINES)[number];
+export const DEFAULT_SIDEBAR_ROW_LINES = ["top", "middle", "bottom"] as const;
+type DefaultSidebarRowLine = (typeof DEFAULT_SIDEBAR_ROW_LINES)[number];
+export type SidebarRowVisibleLine = DefaultSidebarRowLine | "extra" | `row-${number}`;
+export type SidebarRowLine = SidebarRowVisibleLine | "hidden";
+
+function isSidebarRowVisibleLine(line: string): line is SidebarRowVisibleLine {
+  return (
+    line === "extra" ||
+    DEFAULT_SIDEBAR_ROW_LINES.some((candidate) => line === candidate) ||
+    /^row-[1-9][0-9]*$/.test(line)
+  );
+}
+
+export function storedSidebarRowVisibleLines(
+  layout: StoredSidebarRowLayout,
+): SidebarRowVisibleLine[] {
+  const configured = [...new Set(layout.rows?.filter(isSidebarRowVisibleLine))];
+  if (configured.length > 0) return configured;
+  return layout.extra?.length
+    ? [...DEFAULT_SIDEBAR_ROW_LINES, "extra"]
+    : [...DEFAULT_SIDEBAR_ROW_LINES];
+}
 
 // Ids are stored in client settings, so never rename one.
 const SIDEBAR_ROW_ITEM_IDS = [
@@ -33,14 +53,11 @@ export const SIDEBAR_ROW_ITEM_FORMS: Partial<
   title: ["truncate", "wrap"],
 };
 
-/** Lines that may collapse when a thread has nothing for them; the top line always shows. */
-export type SidebarRowCollapsibleLine = "middle" | "bottom";
-
 export type StoredSidebarRowLayout = Readonly<Record<string, ReadonlyArray<string>>>;
 export type DefaultStoredSidebarRowLayout = Readonly<
-  Record<SidebarRowLine, ReadonlyArray<string>>
+  Record<DefaultSidebarRowLine | "hidden", ReadonlyArray<string>>
 > & {
-  readonly keep?: ReadonlyArray<SidebarRowCollapsibleLine>;
+  readonly keep?: ReadonlyArray<DefaultSidebarRowLine>;
 };
 
 // Stored as "id" or "id:form". Spacers may repeat; every other item appears once.
@@ -70,20 +87,30 @@ const MAX_SPACERS = 6;
  */
 export function sidebarRowLayoutProblem(layout: StoredSidebarRowLayout): string | null {
   if (Object.keys(layout).length === 0) return null;
-  const lines: ReadonlyArray<string> = SIDEBAR_ROW_LINES;
+  const visibleLines = storedSidebarRowVisibleLines(layout);
+  if (
+    layout.rows &&
+    (layout.rows.length === 0 ||
+      !layout.rows.every(isSidebarRowVisibleLine) ||
+      visibleLines.length !== layout.rows.length)
+  ) {
+    return "`rows` must list one or more distinct line ids: top, middle, bottom, extra, or row-N (positive integer).";
+  }
+  const lines = new Set<string>([...visibleLines, "hidden"]);
   const placed = new Set<string>();
   let spacers = 0;
   for (const [line, values] of Object.entries(layout)) {
+    if (line === "rows" || (line === "extra" && !layout.rows && values.length === 0)) continue;
     if (line === "keep") {
-      // Clients keep both lines or neither, so one alone would not mean what it says.
+      // Keep the all-or-nothing encoding older clients understand.
       const both = values.length === 2 && values.includes("middle") && values.includes("bottom");
       if (values.length > 0 && !both) {
         return '`keep` must be [] or ["middle", "bottom"].';
       }
       continue;
     }
-    if (!lines.includes(line)) {
-      return `"${line}" is not a line. Use ${[...lines, "keep"].join(", ")}.`;
+    if (!lines.has(line)) {
+      return `"${line}" is not a line. Use ${[...lines, "rows", "keep"].join(", ")}.`;
     }
     for (const value of values) {
       const [id = "", form, extra] = value.split(":");
@@ -115,7 +142,7 @@ export function sidebarRowLayoutProblem(layout: StoredSidebarRowLayout): string 
 /** What an agent needs to arrange sidebar thread rows. `t3_theme_read` returns it. */
 export const SIDEBAR_ROW_LAYOUT_GUIDE = [
   "Sidebar rows: `sidebarRowLayout` arranges each thread row in the sidebar and the mobile thread list. `t3_theme_read` returns the layout last set here, or the stock layout; a device's own edits may differ.",
-  `Lines: top, middle, bottom, and hidden. List each line's items left to right. Items: ${SIDEBAR_ROW_ITEM_IDS.join(", ")}.`,
+  `Lines: top, middle, bottom by default, plus hidden. Set \`rows\` to an ordered array of visible line ids to change the number of lines, e.g. ["top", "middle", "bottom", "row-1", "row-2"]. List each line's items left to right. Items: ${SIDEBAR_ROW_ITEM_IDS.join(", ")}.`,
   "Place every item once, except spacer, which may repeat and fills free space. The title cannot be hidden.",
   'Forms: write "id:form". environment and branch take wide (icon and name) or compact (icon only). title takes truncate (one line) or wrap.',
   '`keep: ["middle", "bottom"]` gives every row the same height. Without it, a line with nothing to show for a thread folds away.',

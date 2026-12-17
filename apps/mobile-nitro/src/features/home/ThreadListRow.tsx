@@ -48,6 +48,8 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   isDefaultSidebarRowLayout,
   MOBILE_DEFAULT_STORED_LAYOUT,
+  sidebarRowLineTokens,
+  sidebarRowVisibleLines,
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import {
@@ -1630,8 +1632,8 @@ function ThreadListRowView(props: ThreadRowData) {
     project !== null &&
     (variant === "card"
       ? !usesCustomLayout ||
-        (["top", "middle", "bottom"] as const).some((line) =>
-          context.rowLayout[line].some((token) => token.id === "projectIcon"),
+        sidebarRowVisibleLines(context.rowLayout).some((line) =>
+          sidebarRowLineTokens(context.rowLayout, line).some((token) => token.id === "projectIcon"),
         )
       : !inFolder);
   const selectionCheckbox = renderSelectionCheckbox(replacesProjectIcon);
