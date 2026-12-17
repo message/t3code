@@ -126,3 +126,26 @@ it("never reports an unanswered question as agreement", () => {
     }),
   ).toBe("Q1:\n- Server\n- An edge cache.\n  Later.");
 });
+
+it("reads the heading shapes agents drift into, but not prose that names a question", () => {
+  const titles = (heading: string) =>
+    parseQuestionRound(`${heading} Body?\n\n➡️ Yes.`)?.map(({ label, title, body }) => [
+      label,
+      title,
+      body,
+    ]);
+
+  expect(titles("❓ **Q1** - **Scope**:")).toEqual([["Q1", "Scope", "Body?"]]);
+  expect(titles("❓ **Q1 — Scope of `web`?**")).toEqual([["Q1", "Scope of web?", "Body?"]]);
+  expect(titles("❓ **Q1**: Scope:")).toEqual([["Q1", "Scope", "Body?"]]);
+  expect(titles("### Q1. **Scope**")).toEqual([["Q1", "Scope", "Body?"]]);
+  expect(titles("Q1 - Scope:")).toBeUndefined();
+});
+
+it("names the round when answering one that newer messages followed", () => {
+  const questions = parseQuestionRound(ROUND)!;
+  const answers = { Q1: { kind: "edit", text: "Server." }, Q2: { kind: "accept" } } as const;
+  expect(formatRoundAnswers(questions, answers, { earlier: true })).toBe(
+    'Answers to your earlier questions (Q1 "Where does it live?"):\n\nQ1: Server.\n\nQ2: Yes.',
+  );
+});

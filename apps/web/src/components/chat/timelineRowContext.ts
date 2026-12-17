@@ -73,8 +73,8 @@ export interface TimelineRowSharedState {
   onSendAppMessage: ((text: string) => Promise<void>) | undefined;
   /** The message whose questions can be answered now. */
   questionRoundMessageId: MessageId | null;
-  /** Sends a round's answers; resolves to false when the message could not be sent. */
-  onAnswerQuestionRound: ((text: string) => Promise<boolean>) | undefined;
+  /** Adds a round's answers to the composer, for the user to send. */
+  onAnswerQuestionRound: ((text: string) => void) | undefined;
   onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
   onRunShellCommand: ((command: string) => void) | undefined;
   findActive: boolean;
