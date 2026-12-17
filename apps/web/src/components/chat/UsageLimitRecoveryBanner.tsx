@@ -82,6 +82,8 @@ export function useUsageLimitRecoveryBannerItem(
   const resetPassed = useDeadlinePassed(props === null ? null : parseEpochMs(props.resetAt));
   const displayPassed = useDeadlinePassed(parseEpochMs(displayAt));
   if (props === null) return null;
+  // A settled thread offers no recovery, so a passed reset is only history; the work log keeps it.
+  if (props.settled && resetPassed) return null;
   return usageLimitRecoveryBannerItem({ ...props, resetPassed, displayPassed }, resolve);
 }
 
