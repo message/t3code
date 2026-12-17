@@ -184,7 +184,8 @@ import {
   useEnvironmentSpeechInput,
   type VoiceInputPersistentDraft,
 } from "../../speech/useEnvironmentSpeechInput";
-import { ComposerSpeechControls } from "./ComposerSpeechButton";
+import { ComposerSpeechButton } from "./ComposerSpeechButton";
+import { useDictationMarker } from "./useDictationMarker";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -1329,15 +1330,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
   const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
-  // A pending question stays expanded: its card moves into the banner dock,
-  // so collapsing would leave the surface empty and squashed beneath it.
-  const isComposerCollapsedMobile =
-    isMobileViewport &&
-    !forceExpandedOnMobile &&
-    !isComposerFocused &&
-    !hasMultilinePrompt &&
-    pendingUserInputs.length === 0;
-
   const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
   const pasteAsTextShortcutUntilRef = useRef(0);
   const composerFormRef = useRef<HTMLFormElement>(null);
@@ -1498,7 +1490,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
   const showComposerTopDrawer = pendingUserInputs.length > 0;
-  const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
   const showComposerAttachAction =
     fileStagingLimit !== null &&
     (!activePendingProgress ||
@@ -1561,8 +1552,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : props.resumeCompactionTokens !== null && !props.keepFullHistory
         ? gt`Open composer to compact and send`
         : gt`Send message`;
-  const showMobilePendingAnswerActions =
-    isMobileViewport && !isComposerCollapsedMobile && activePendingProgress !== null;
 
   const setPrompt = (nextPrompt: string) => {
     setComposerDraftPrompt(composerDraftTarget, nextPrompt);
@@ -2396,30 +2385,41 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
-  const voiceCapsuleShown =
-    (speechDownload !== null && !speechInput.rawAudio) ||
-    (speechInput.state.phase !== "idle" && speechInput.state.phase !== "preparing");
+  const canStartSpeech = speechInput.available && !dictationDisabled;
+  const dictationMarker = useDictationMarker({
+    state: speechInput.state,
+    download: speechInput.rawAudio ? null : speechDownload,
+    setupError: speechInput.inlineSetupError ?? null,
+    rawAudio: speechInput.rawAudio,
+    canRetry: canStartSpeech,
+    onStart: speechInput.start,
+    onCancel: speechInput.cancel,
+    onSkipPostProcessing: speechInput.skipPostProcessing,
+    onCancelDownload: () => void speechInput.setup.cancelDownload(),
+  });
+  const isComposerCollapsedMobile =
+    isMobileViewport &&
+    !forceExpandedOnMobile &&
+    !isComposerFocused &&
+    !hasMultilinePrompt &&
+    pendingUserInputs.length === 0 &&
+    dictationMarker === null &&
+    !speechInput.setup.open;
+  const showMobilePendingAnswerActions =
+    isMobileViewport && !isComposerCollapsedMobile && activePendingProgress !== null;
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
-      <ComposerSpeechControls
-        capsule={{
-          ownerKey: questionAttachmentTarget ?? composerDraftTargetKey,
-          retryDisabled:
-            dictationDisabled ||
-            (!speechInput.available && speechInput.state.errorAction !== "settings"),
-          onCancelDownload: () => void speechInput.setup.cancelDownload(),
-        }}
+      <ComposerSpeechButton
+        showTooltip={false}
         download={speechDownload}
         state={speechInput.state}
         shortcutLabel={dictationShortcutLabel}
         holdsSpace
         rawAudio={speechInput.rawAudio}
-        disabled={dictationDisabled || speechInput.busyElsewhere}
-        onStart={() => void speechInput.start()}
+        disabled={!canStartSpeech}
+        onStart={speechInput.start}
         onPrewarm={speechInput.prewarm}
-        onStop={() => void speechInput.stop()}
-        onCancel={() => speechInput.cancel()}
-        onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+        onStop={speechInput.stop}
       />
     ) : null;
 
@@ -4589,7 +4589,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerSurfaceClassName,
             )}
           >
-            {showCollapsedMobilePromptRow ? (
+            {isComposerCollapsedMobile ? (
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button
                   type="button"
@@ -4848,6 +4848,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         </button>
                       ) : undefined
                     }
+                    dictationMarker={dictationMarker}
+                    transcriptDraft={speechInput.transcriptDraft}
                     disabled={
                       projectSelectionRequired ||
                       isChoiceOnlyPendingQuestion ||
@@ -4886,11 +4888,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
             />
 
-            {isComposerCollapsedMobile &&
-            speechInput.state.phase === "idle" &&
-            // A model download reports in this footer, and its failure opens the setup dialog from it.
-            speechDownload === null &&
-            !speechInput.setup.open ? null : (
+            {isComposerCollapsedMobile ? null : (
               <div
                 data-chat-composer-footer="true"
                 className={cn(
@@ -4914,11 +4912,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
-                    className={cn(
-                      "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
-                      // The voice capsule cannot shrink; on a phone the model picker yields to it.
-                      voiceCapsuleShown && "@max-[22rem]/composer-footer:hidden",
-                    )}
+                    className="relative flex min-w-0 flex-1 items-center justify-end gap-0.5"
                   >
                     {composerControls}
                   </div>

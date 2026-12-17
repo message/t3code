@@ -187,6 +187,20 @@ function mapPosition(before: string, text: string, position: number, suffixFirst
   return text.length - suffix;
 }
 
+export function resolveTranscriptInsertionRange(
+  captured: Pick<VoiceDraftSnapshot, "text" | "selection">,
+  text: string,
+): VoiceDraftSnapshot["selection"] {
+  // An edit made while recording (a citation, a paste) is never replaced. The edit's position is
+  // ambiguous over repeated text, so insert after the selection under both extreme alignments.
+  if (text === captured.text) return captured.selection;
+  const end = Math.max(
+    mapPosition(captured.text, text, captured.selection.end, false),
+    mapPosition(captured.text, text, captured.selection.end, true),
+  );
+  return { start: end, end };
+}
+
 export function resolveTranscriptCommit(
   captured: VoiceDraftSnapshot,
   current: VoiceDraftSnapshot | null,
@@ -205,16 +219,7 @@ export function resolveTranscriptCommit(
   }
 
   const { text, selection } = current;
-  // An edit made while recording (a citation, a paste) is never replaced. The edit's position is
-  // ambiguous over repeated text, so insert after the selection under both extreme alignments.
-  const unchanged = text === captured.text;
-  const end = unchanged
-    ? captured.selection.end
-    : Math.max(
-        mapPosition(captured.text, text, captured.selection.end, false),
-        mapPosition(captured.text, text, captured.selection.end, true),
-      );
-  const start = unchanged ? captured.selection.start : end;
+  const { start, end } = resolveTranscriptInsertionRange(captured, text);
   const pasteSpansStart = edit === "paste" && selection.start < start && selection.end > start;
   const isEmptySelection = start === end;
   const language = locale.split(/[-_]/)[0]!.toLowerCase();
@@ -404,6 +409,10 @@ export class VoiceInputController {
 
   get currentState(): VoiceInputState {
     return this.state;
+  }
+
+  get transcriptDraft(): VoiceDraftSnapshot | null {
+    return voiceInputBlocksSubmission(this.state) ? this.capturedDraft : null;
   }
 
   async start(): Promise<void> {

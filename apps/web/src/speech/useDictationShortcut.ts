@@ -152,7 +152,7 @@ function spaceHoldEditor(
   if (event.code !== "Space" || event.defaultPrevented || event.isComposing) return null;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
   if (field) return event.target === field.current ? field.current : null;
-  return isElementOfAnyWindow(event.target)
+  return isElementOfAnyWindow(event.target) && !event.target.closest("[data-dictation-marker]")
     ? event.target.closest('[data-testid="composer-editor"]')
     : null;
 }
@@ -307,7 +307,9 @@ export function useDictationShortcut(input: ShortcutInput) {
       const selected = textarea
         ? textarea.selectionStart !== textarea.selectionEnd
         : !view.getSelection()?.isCollapsed;
-      const empty = !(textarea ? textarea.value : editor.textContent);
+      const empty = textarea
+        ? !textarea.value
+        : (editor.getAttribute("data-composer-empty") ?? String(!editor.textContent)) === "true";
       if (event.repeat || pending || held !== null || !idle || empty || selected) {
         event.preventDefault();
         event.stopPropagation();

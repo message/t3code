@@ -81,6 +81,7 @@ export type VoiceInputTarget = {
 export type VoiceInputSessionSnapshot = {
   readonly state: VoiceInputState;
   readonly target: VoiceInputTarget | null;
+  readonly transcriptDraft: VoiceDraftSnapshot | null;
   /** Wall-clock start of the current recording, so every view shows the same elapsed time. */
   readonly recordingStartedAt: number | null;
   /** The draft already held text when this recording began, so its meter must not cover it. */
@@ -136,6 +137,7 @@ export class VoiceInputSession {
   private snapshot: VoiceInputSessionSnapshot = {
     state: IDLE_VOICE_STATE,
     target: null,
+    transcriptDraft: null,
     recordingStartedAt: null,
     draftHadText: false,
     sendPending: false,
@@ -309,6 +311,7 @@ export class VoiceInputSession {
         this.publish({
           ...this.snapshot,
           state,
+          transcriptDraft: this.controller.transcriptDraft,
           recordingStartedAt,
           sendPending: voiceInputBlocksSubmission(state) && this.pendingSubmission !== null,
         });
@@ -552,6 +555,7 @@ export function useRetainedVoiceInputSession(input: {
 const IDLE_SNAPSHOT: VoiceInputSessionSnapshot = {
   state: IDLE_VOICE_STATE,
   target: null,
+  transcriptDraft: null,
   recordingStartedAt: null,
   draftHadText: false,
   sendPending: false,

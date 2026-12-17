@@ -1,12 +1,12 @@
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { mSource, msg, useGT, useMessages } from "gt-react";
-import { MicIcon, XIcon } from "lucide-react";
+import { MicIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type PointerEvent } from "react";
 
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
-import { VoiceInputPill, VoiceInputPillSlot } from "./VoiceInputPill";
+import { VoiceInputPill } from "./VoiceInputPill";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
@@ -88,6 +88,7 @@ type SpeechControlsProps = {
   size?: "default" | "compact" | undefined;
   /** A first-use model download in progress: the mic waits as a spinner until it ends. */
   download?: DownloadProgress | undefined;
+  showTooltip?: boolean | undefined;
   onStart(): void;
   onStop(): void;
   /** Called when the pointer or focus reaches the idle mic, so the model loads before a press. */
@@ -98,13 +99,13 @@ type SpeechControlsProps = {
  * The one dictation control: a mic that becomes Stop while it records and a spinner while
  * dictation starts or the transcript is on its way. It never moves or grows.
  */
-function ComposerSpeechButton(props: SpeechControlsProps & { inCapsule?: boolean }) {
+export function ComposerSpeechButton(props: SpeechControlsProps) {
   const gt = useGT();
   const m = useMessages();
   const { phase } = props.state;
   const download = props.rawAudio ? null : (props.download ?? null);
   const recording = phase === "recording";
-  const idle = phase === "idle" && download === null;
+  const idle = (phase === "idle" || phase === "error") && download === null;
   const label = idle
     ? props.rawAudio
       ? gt`Record audio`
@@ -119,68 +120,68 @@ function ComposerSpeechButton(props: SpeechControlsProps & { inCapsule?: boolean
             m,
           ).status ?? "");
   const showsShortcut = (idle || recording) && props.shortcutLabel;
+  const hint = recording
+    ? gt`Esc discards the recording`
+    : idle && props.holdsSpace
+      ? gt`Or hold Space in the draft`
+      : null;
   const onClick = () => {
     if (recording) props.onStop();
     else if (idle && !props.disabled) props.onStart();
   };
 
+  const icon = idle ? <MicIcon /> : recording ? <StopGlyph /> : <Spinner aria-hidden size="sm" />;
+  const control = (
+    <Button
+      type="button"
+      size={props.size === "compact" ? "icon-xs" : "icon-sm"}
+      variant="ghost"
+      aria-label={label}
+      aria-description={
+        props.showTooltip === false
+          ? [showsShortcut, hint].filter(Boolean).join(" ") || undefined
+          : undefined
+      }
+      aria-busy={!idle && !recording ? true : undefined}
+      aria-disabled={!idle && !recording ? true : undefined}
+      disabled={idle && props.disabled}
+      onPointerDown={keepFocus}
+      onPointerEnter={idle ? props.onPrewarm : undefined}
+      onFocus={idle ? props.onPrewarm : undefined}
+      onClick={onClick}
+      className="shrink-0"
+    >
+      {props.showTooltip === false ? icon : undefined}
+    </Button>
+  );
+  if (props.showTooltip === false) return control;
   return (
     <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size={props.inCapsule ? "icon-sm-pill" : props.size === "compact" ? "icon-xs" : "icon-sm"}
-          variant="ghost"
-          aria-label={label}
-          aria-busy={!idle && !recording ? true : undefined}
-          aria-disabled={!idle && !recording ? true : undefined}
-          disabled={idle && props.disabled}
-          onPointerDown={keepFocus}
-          onPointerEnter={idle ? props.onPrewarm : undefined}
-          onFocus={idle ? props.onPrewarm : undefined}
-          onClick={onClick}
-          className="shrink-0"
-        />
-      }
+      render={control}
       label={
         <>
           <div>
             {label}
             {showsShortcut ? ` (${props.shortcutLabel})` : ""}
           </div>
-          {idle && props.holdsSpace ? <div>{gt`Or hold Space in the draft`}</div> : null}
-          {recording ? <div>{gt`Esc discards the recording`}</div> : null}
+          {hint ? <div>{hint}</div> : null}
         </>
       }
     >
-      {idle ? <MicIcon /> : recording ? <StopGlyph /> : <Spinner aria-hidden size="sm" />}
+      {icon}
     </SharedTooltipTrigger>
   );
 }
 
-type CapsuleOptions = {
-  /** Whose recording the level bars and the clock follow. */
-  ownerKey: string;
-  /** Record again after a failure, which can be blocked while the mic itself is not. */
-  retryDisabled: boolean;
-  onCancelDownload(): void;
-};
-
 type ComposerSpeechControlsProps = SpeechControlsProps & {
   onCancel(): void;
   onSkipPostProcessing(): void;
-  /**
-   * The chat composer's form: every state, from the level bars to a failure, grows out of the mic
-   * in one capsule that takes room from the controls beside it instead of floating over the text.
-   */
-  capsule?: CapsuleOptions | undefined;
 };
 
 /** Every dictation state for one editor: the mic, its error, and Skip while a transcript is cleaned up. */
 export function ComposerSpeechControls(props: ComposerSpeechControlsProps) {
   const gt = useGT();
   const heardNothing = useQuietNoSpeech(props.state, props.onCancel);
-  if (props.capsule) return <ComposerSpeechCapsule {...props} capsule={props.capsule} />;
   if (heardNothing) {
     return (
       <VoiceInputPill size={props.size}>
@@ -223,102 +224,6 @@ export function ComposerSpeechControls(props: ComposerSpeechControlsProps) {
   );
 }
 
-/**
- * The narrow composer form, as a container query on the composer footer: a capsule there keeps its
- * text short and its actions as icons, so the model picker beside it keeps its icon.
- */
-const NARROW_HIDDEN = "@max-md/composer-footer:hidden";
-const NARROW_ONLY = "hidden @max-md/composer-footer:inline";
-
-function ComposerSpeechCapsule(props: ComposerSpeechControlsProps & { capsule: CapsuleOptions }) {
-  const gt = useGT();
-  const m = useMessages();
-  const { state, capsule } = props;
-  const download = props.rawAudio ? null : (props.download ?? null);
-  if (state.phase === "error") {
-    return (
-      <VoiceInputErrorPill
-        fit
-        error={state.error}
-        errorAction={state.errorAction}
-        errorCode={state.errorCode}
-        disabled={capsule.retryDisabled}
-        cancelShortcutLabel="Esc"
-        onRetry={props.onStart}
-        onDismiss={props.onCancel}
-      />
-    );
-  }
-  if (state.phase === "idle" && download) {
-    const status = resolveSpeechPresentation({ ...state, phase: "preparing" }, download, m).status;
-    const percent = speechModelDownloadPercent(download.downloaded, Math.max(1, download.total));
-    return (
-      <VoiceInputPill fit>
-        <VoiceInputPillSlot>
-          <Spinner size="sm" tone="muted" />
-        </VoiceInputPillSlot>
-        <span
-          role="status"
-          aria-label={status ?? undefined}
-          className="pe-1 text-sm text-muted-foreground tabular-nums"
-        >
-          <span className={NARROW_HIDDEN}>{status}</span>
-          <span aria-hidden className={NARROW_ONLY}>{`${percent}%`}</span>
-        </span>
-        <SharedTooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-sm-pill"
-              variant="ghost"
-              aria-label={gt`Cancel download`}
-              onPointerDown={keepFocus}
-              onClick={capsule.onCancelDownload}
-            />
-          }
-          label={gt`Cancel download`}
-        >
-          <XIcon />
-        </SharedTooltipTrigger>
-      </VoiceInputPill>
-    );
-  }
-  if (state.phase === "post-processing") {
-    return (
-      <VoiceInputPill fit>
-        <VoiceInputPillSlot>
-          <Spinner size="sm" tone="muted" />
-        </VoiceInputPillSlot>
-        <span role="status" className="pe-1 text-sm text-muted-foreground">
-          {resolveSpeechPresentation(state, null, m).status}
-        </span>
-        <Button
-          type="button"
-          size="sm-pill"
-          variant="secondary"
-          onPointerDown={keepFocus}
-          onClick={props.onSkipPostProcessing}
-        >
-          {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
-        </Button>
-      </VoiceInputPill>
-    );
-  }
-  const active = state.phase === "recording" || state.phase === "transcribing";
-  return (
-    <VoiceInputPill fit bare={!active}>
-      {active ? (
-        <ComposerDictationLevel
-          size="capsule"
-          ownerKey={capsule.ownerKey}
-          live={state.phase === "recording"}
-        />
-      ) : null}
-      <ComposerSpeechButton {...props} inCapsule={active} />
-    </VoiceInputPill>
-  );
-}
-
 const formatRecordingClock = (elapsedMs: number) => {
   const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -334,9 +239,9 @@ export function ComposerDictationLevel(props: {
   live: boolean;
   /**
    * `row` fills an empty draft; `pill` is the short meter that floats above the editor. `compact`
-   * shares the controls row; `capsule` leads the composer's voice capsule.
+   * shares the controls row.
    */
-  size?: "row" | "pill" | "compact" | "capsule";
+  size?: "row" | "pill" | "compact";
 }) {
   const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
   const { target, recordingStartedAt } = useVoiceInputSessionSnapshot(session);
@@ -348,14 +253,12 @@ export function ComposerDictationLevel(props: {
   }
   const ticking = props.live && recordingStartedAt !== null;
   const row = (props.size ?? "row") === "row";
-  const capsule = props.size === "capsule";
   // After Stop the bars and the time hold still, dimmed, until the transcript takes their place.
   return (
     <div
       className={cn(
         "flex items-center gap-2",
         row ? "w-full" : props.size === "compact" ? "min-w-6 flex-1" : "shrink-0",
-        capsule && "gap-1",
         !props.live && "opacity-50",
       )}
     >
@@ -364,19 +267,15 @@ export function ComposerDictationLevel(props: {
           aria-hidden
           className={cn(
             "flex shrink-0 items-center text-foreground tabular-nums",
-            row ? "gap-1.5 text-sm" : capsule ? "text-xs" : "gap-1.5 text-xs",
+            row ? "gap-1.5 text-sm" : "gap-1.5 text-xs",
           )}
         >
-          {/* In the capsule the dot sits in a button-sized cell, as far from the edge as Stop. */}
-          <span className={cn(capsule && "flex size-8 items-center justify-center sm:size-7")}>
-            <span
-              className={cn(
-                "block rounded-full",
-                capsule ? "size-2" : "size-1.5",
-                ticking ? "bg-destructive" : "bg-muted-foreground",
-              )}
-            />
-          </span>
+          <span
+            className={cn(
+              "block size-1.5 rounded-full",
+              ticking ? "bg-destructive" : "bg-muted-foreground",
+            )}
+          />
           <span ref={tickTextContent((now) => formatRecordingClock(now - startedAt), ticking)} />
         </span>
       ) : null}
@@ -390,9 +289,7 @@ export function ComposerDictationLevel(props: {
             ? "h-5 w-40 shrink-0"
             : props.size === "compact"
               ? "h-5 min-w-6 flex-1"
-              : capsule
-                ? "h-5 w-20 shrink-0 @max-md/composer-footer:w-9"
-                : "h-8 min-w-0 flex-1",
+              : "h-8 min-w-0 flex-1",
         )}
       />
     </div>
