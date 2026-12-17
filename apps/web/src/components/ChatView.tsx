@@ -2320,20 +2320,19 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
-  const sendQuestionAnswers = async (text: string) => {
-    try {
-      await sendAppMessage(text, composerRef.current?.getSendContext().selectedModelSelection);
-      return true;
-    } catch (error) {
-      toastManager.add({
-        type: "error",
-        title: gt`Could not send your answers`,
-        description: thrownErrorMessage(error, messages) ?? undefined,
-      });
-      return false;
+  // The answers land in the composer, so they can be read and edited before they are sent.
+  const addQuestionAnswers = (text: string) => {
+    if (composerRef.current?.insertTextAtEnd(text, { ensureLeadingBoundary: true })) {
+      composerRef.current.focusAtEnd();
+      return;
     }
+    toastManager.add({
+      type: "error",
+      title: gt`Unable to add to chat`,
+      description: gt`The composer is busy; try again once it is ready.`,
+    });
   };
-  const sendQuestionAnswersStable = useStableCallback(sendQuestionAnswers);
+  const addQuestionAnswersStable = useStableCallback(addQuestionAnswers);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
   const steerNextQueuedMessage = (repeat = false) =>
     routeKind !== "draft" && queuedRunsControlRef.current?.steerNext(repeat) === true;
@@ -4276,7 +4275,7 @@ export default function ChatView(props: ChatViewProps) {
                   onUseArtifactTemplate={insertArtifactTemplateStable}
                   onSendAppMessage={sendAppMessageStable}
                   questionRoundMessageId={questionRoundMessageId}
-                  onAnswerQuestionRound={sendQuestionAnswersStable}
+                  onAnswerQuestionRound={addQuestionAnswersStable}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImageStable}
                   onFileOpen={openFileAttachmentStable}

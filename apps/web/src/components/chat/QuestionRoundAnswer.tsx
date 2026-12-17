@@ -1,6 +1,6 @@
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { SpeechTextField, TextFieldSpeechControls } from "~/speech/useTextFieldSpeech";
 import { cn } from "~/lib/utils";
@@ -20,13 +20,14 @@ import {
 import { RecommendationBox, RecommendedReason, RecommendedTag } from "./QuestionRoundParts";
 import { EMPTY_ROUND_PROGRESS, useQuestionRoundStore } from "./questionRoundStore";
 
-/** Answers the open question of a round in place; the last answer sends them all as one message. */
+/** Answers the open question of a round in place; the last answer puts them all in the composer. */
 export function QuestionRoundAnswer({
   messageId,
   questions,
   cwd,
   threadRef,
   disabled,
+  earlier,
   onSend,
 }: {
   readonly messageId: MessageId;
@@ -34,15 +35,15 @@ export function QuestionRoundAnswer({
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly disabled: boolean;
-  /** Resolves to false when the message could not be sent. */
-  readonly onSend: (text: string) => Promise<boolean>;
+  /** Newer messages followed this round. */
+  readonly earlier: boolean;
+  readonly onSend: (text: string) => void;
 }) {
   const gt = useGT();
   const progress = useQuestionRoundStore(
     (state) => state.byMessageId[messageId] ?? EMPTY_ROUND_PROGRESS,
   );
   const update = useQuestionRoundStore((state) => state.update);
-  const [sending, setSending] = useState(false);
   const answerRef = useRef<HTMLTextAreaElement>(null);
   const { index, answers, picks, drafts } = progress;
   const question = questions[index];
@@ -80,7 +81,6 @@ export function QuestionRoundAnswer({
     ? { kind: "accept" }
     : { kind: "pick", options, own };
   const shownAnswer = edited ? answer.text : suggestion;
-  const locked = disabled || sending;
   const editingField = writesOwn || draft !== undefined;
 
   const pick = (next: ReadonlyArray<number>) => {
@@ -107,25 +107,23 @@ export function QuestionRoundAnswer({
       answers: { ...answers, [question.label]: undefined },
     });
 
-  const choose = async (next: RoundAnswer) => {
-    if (locked || (incomplete && next.kind !== "skip")) return;
+  const choose = (next: RoundAnswer) => {
+    if (disabled || (incomplete && next.kind !== "skip")) return;
     const nextAnswers = { ...answers, [question.label]: next };
     const nextOpen = rest[0];
     update(messageId, {
       answers: nextAnswers,
       drafts: otherDrafts,
-      index: nextOpen ? questions.indexOf(nextOpen) : index,
+      // Past the last question nothing is open, so a second click cannot add the answers twice.
+      index: nextOpen ? questions.indexOf(nextOpen) : questions.length,
     });
-    if (nextOpen) return;
-    setSending(true);
-    // Once sent, the round stays locked until the new message takes it away.
-    if (!(await onSend(formatRoundAnswers(questions, nextAnswers)))) setSending(false);
+    if (!nextOpen) onSend(formatRoundAnswers(questions, nextAnswers, { earlier }));
   };
   const saveDraft = () => {
     // An emptied field shows the suggestion as its placeholder, so that is what it saves.
-    void choose(draft?.trim() ? { kind: "edit", text: draft } : asSuggested);
+    choose(draft?.trim() ? { kind: "edit", text: draft } : asSuggested);
   };
-  const submitShown = () => void choose(edited ? answer : asSuggested);
+  const submitShown = () => choose(edited ? answer : asSuggested);
 
   const control = (position: number) =>
     multiple ? (
@@ -133,7 +131,7 @@ export function QuestionRoundAnswer({
         variant="contrast"
         className="mt-0.5"
         checked={picked.includes(position)}
-        disabled={locked}
+        disabled={disabled}
         onCheckedChange={() => toggle(position)}
       />
     ) : (
@@ -143,10 +141,10 @@ export function QuestionRoundAnswer({
   const rowClass = (position: number) =>
     cn(
       "flex items-start gap-2.5 rounded-lg px-2 py-1 text-sm leading-6",
-      locked ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+      disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
       picked.includes(position)
         ? "bg-foreground/[0.05] text-foreground"
-        : cn("text-muted-foreground", !locked && "hover:bg-foreground/[0.04]"),
+        : cn("text-muted-foreground", !disabled && "hover:bg-foreground/[0.04]"),
     );
   const optionRows = (
     <div className="-mx-2 space-y-0.5">
@@ -179,7 +177,7 @@ export function QuestionRoundAnswer({
             type="button"
             size="xs"
             variant="ghost-muted"
-            disabled={locked}
+            disabled={disabled}
             onClick={toggleMultiple}
           >
             {multiple ? <T>Pick only one</T> : <T>Pick several</T>}
@@ -203,7 +201,7 @@ export function QuestionRoundAnswer({
       text={writesOwn ? own : (draft ?? "")}
       textareaRef={answerRef}
       onTextChange={writesOwn ? setOwn : setDraft}
-      disabled={locked || !editingField}
+      disabled={disabled || !editingField}
       holdSpace
     >
       {(speech) => {
@@ -233,7 +231,7 @@ export function QuestionRoundAnswer({
                 <RadioGroup
                   aria-label={question.title}
                   value={picked[0]}
-                  disabled={locked}
+                  disabled={disabled}
                   onValueChange={(position) => pick([position])}
                 >
                   {optionRows}
@@ -252,7 +250,7 @@ export function QuestionRoundAnswer({
                   options.length > 0 ? gt`Add to the options you picked` : gt`Write your own answer`
                 }
                 value={own}
-                disabled={locked}
+                disabled={disabled}
                 onChange={(event) => setOwn(event.target.value)}
                 onKeyDown={keys(submitShown)}
               />
@@ -280,7 +278,7 @@ export function QuestionRoundAnswer({
                 aria-label={gt`Your answer`}
                 placeholder={suggestion}
                 value={draft}
-                disabled={locked}
+                disabled={disabled}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={keys(saveDraft, cancelDraft)}
               />
@@ -297,7 +295,7 @@ export function QuestionRoundAnswer({
                       />
                     </div>
                   ) : null}
-                  <TextFieldSpeechControls speech={speech} disabled={locked} />
+                  <TextFieldSpeechControls speech={speech} disabled={disabled} />
                 </>
               ) : null}
               {draft === undefined ? (
@@ -306,8 +304,8 @@ export function QuestionRoundAnswer({
                     type="button"
                     size="sm"
                     variant="ghost-muted"
-                    disabled={locked}
-                    onClick={() => void choose({ kind: "skip" })}
+                    disabled={disabled}
+                    onClick={() => choose({ kind: "skip" })}
                   >
                     <T context="button: leave this question for later">Skip</T>
                   </Button>
@@ -316,7 +314,7 @@ export function QuestionRoundAnswer({
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={locked || incomplete}
+                      disabled={disabled || incomplete}
                       onClick={() => setDraft(shownAnswer)}
                     >
                       <T context="button: change the recommended answer">Edit</T>
@@ -325,7 +323,7 @@ export function QuestionRoundAnswer({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={locked || incomplete || dictating}
+                    disabled={disabled || incomplete || dictating}
                     onClick={submitShown}
                   >
                     {edited || !asRecommended ? (
@@ -341,7 +339,7 @@ export function QuestionRoundAnswer({
                     type="button"
                     size="sm"
                     variant="ghost-muted"
-                    disabled={locked}
+                    disabled={disabled}
                     onClick={() => {
                       speech.cancel();
                       cancelDraft();
@@ -352,7 +350,7 @@ export function QuestionRoundAnswer({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={locked || dictating}
+                    disabled={disabled || dictating}
                     onClick={saveDraft}
                   >
                     <T>Use this answer</T>

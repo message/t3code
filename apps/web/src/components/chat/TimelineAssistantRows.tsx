@@ -79,7 +79,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                 text={messageText}
                 questions={round}
                 messageId={row.message.id}
-                live={ctx.questionRoundMessageId === row.message.id}
+                earlier={ctx.questionRoundMessageId !== row.message.id}
                 cwd={ctx.markdownCwd}
                 threadRef={ctx.threadRef ?? undefined}
                 disabled={!ctx.canOperateThread}

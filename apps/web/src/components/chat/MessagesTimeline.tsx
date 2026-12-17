@@ -349,7 +349,7 @@ interface MessagesTimelineProps {
   onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   onSendAppMessage?: (text: string) => Promise<void>;
   questionRoundMessageId?: MessageId | null;
-  onAnswerQuestionRound?: (text: string) => Promise<boolean>;
+  onAnswerQuestionRound?: (text: string) => void;
   onRunShellCommand?: (command: string) => void;
   isRevertingCheckpoint: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;

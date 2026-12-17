@@ -31,7 +31,31 @@ export type RoundAnswer =
   | { readonly kind: "edit"; readonly text: string }
   | { readonly kind: "skip" };
 
-const QUESTION_HEADING = /^❓️?\s*\*\*(Q\d+)\*\*\s*[-–—]\s*\*\*(.+?)\*\*:?/gm;
+/** "❓ **Q1** - **Title**:", "❓ **Q1 — Title**", "### Q1: Title": agents drift from the template. */
+const QUESTION_START =
+  /^(#{1,6}[ \t]+)?(❓️?[ \t]*)?(\*\*)?(Q\d+)(\*\*)?[ \t]*(?:[-–—:.][ \t]*)?/gmu;
+
+/** The heading's title and how much of the line it takes, or null for prose that mentions "Q1". */
+function readHeading(start: RegExpExecArray, text: string) {
+  const [prefix, hash, mark, open, label = "", close] = start;
+  // A plain "Q1 …" line is prose; a heading has a mark, bold or a markdown heading.
+  if (!hash && !mark && !open) return null;
+  const from = start.index + prefix.length;
+  const lineEnd = text.indexOf("\n", from);
+  const rest = text.slice(from, lineEnd < 0 ? undefined : lineEnd);
+  // Inside one bold run with the label ("**Q1 — Title**") or a bold title of its own.
+  const boldFrom = open && !close ? 0 : rest.startsWith("**") ? 2 : -1;
+  const boldEnd = boldFrom < 0 ? -1 : rest.indexOf("**", boldFrom);
+  const plain = rest.split(/:(?:\s|$)/)[0] ?? "";
+  const [title, taken] =
+    boldEnd >= 0 ? [rest.slice(boldFrom, boldEnd), boldEnd + 2] : [plain, plain.length];
+  const end = from + taken + (rest.slice(taken).startsWith(":") ? 1 : 0);
+  const clean = title
+    .replaceAll("`", "")
+    .replace(/[:\s]+$/, "")
+    .trim();
+  return clean ? { label, title: clean, index: start.index, end } : null;
+}
 const RECOMMENDATION_MARKER = /^➡️?/m;
 const SEPARATOR = /^---\s*$/m;
 
@@ -158,11 +182,12 @@ function parseOptions(
  * recommendation, so a round is never shown with a question missing.
  */
 export function parseQuestionRound(text: string): ReadonlyArray<RoundQuestion> | null {
-  const headings = [...text.matchAll(QUESTION_HEADING)];
+  const headings = [...text.matchAll(QUESTION_START)].flatMap(
+    (start) => readHeading(start, text) ?? [],
+  );
   const questions: RoundQuestion[] = [];
-  for (const [index, heading] of headings.entries()) {
-    const [prefix, label = "", title = ""] = heading;
-    const content = text.slice(heading.index + prefix.length, headings[index + 1]?.index);
+  for (const [index, { label, title, end }] of headings.entries()) {
+    const content = text.slice(end, headings[index + 1]?.index);
     const marker = RECOMMENDATION_MARKER.exec(content);
     if (!marker) return null;
     // A separator ends the recommendation: prose may follow the last question.
@@ -173,7 +198,7 @@ export function parseQuestionRound(text: string): ReadonlyArray<RoundQuestion> |
     if (!recommendation) return null;
     questions.push({
       label,
-      title: title.replaceAll("`", "").replace(/:$/, ""),
+      title,
       ...parseOptions(content.slice(0, marker.index).trim(), recommendation),
     });
   }
@@ -187,8 +212,9 @@ export const toList = (items: ReadonlyArray<string>) =>
 export function formatRoundAnswers(
   questions: ReadonlyArray<RoundQuestion>,
   answers: Readonly<Record<string, RoundAnswer | undefined>>,
+  { earlier = false }: { readonly earlier?: boolean } = {},
 ): string {
-  return questions
+  const body = questions
     .map(({ label, recommendation }) => {
       const answer = answers[label];
       switch (answer?.kind) {
@@ -206,6 +232,12 @@ export function formatRoundAnswers(
       }
     })
     .join("\n\n");
+  // A newer round may reuse the same labels, so say which round these answer.
+  const first = questions[0];
+  return earlier && first
+    ? // oxlint-disable-next-line t3code/no-untranslated-copy -- written for the agent, stays English
+      `Answers to your earlier questions (${first.label} "${first.title}"):\n\n${body}`
+    : body;
 }
 
 export const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);

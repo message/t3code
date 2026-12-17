@@ -47,7 +47,7 @@ export function QuestionRoundBody({
   text,
   questions,
   messageId,
-  live,
+  earlier,
   cwd,
   threadRef,
   disabled,
@@ -56,17 +56,17 @@ export function QuestionRoundBody({
   readonly text: string;
   readonly questions: ReadonlyArray<RoundQuestion>;
   readonly messageId: MessageId;
-  /** This is the round the composer panel answers, so the steps follow its progress. */
-  readonly live: boolean;
+  /** Newer messages followed this round; it can still be answered. */
+  readonly earlier: boolean;
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly disabled: boolean;
-  readonly onSend: ((text: string) => Promise<boolean>) | undefined;
+  readonly onSend: ((text: string) => void) | undefined;
 }) {
-  // Answers stay on the round after it is sent, until a reload clears the store.
   const progress = useQuestionRoundStore((state) => state.byMessageId[messageId]);
   const update = useQuestionRoundStore((state) => state.update);
   const { intro, outro } = roundProse(text);
+  const live = Boolean(onSend && threadRef);
   const md = (value: string, className?: string) => (
     <ChatMarkdown
       text={value}
@@ -92,7 +92,6 @@ export function QuestionRoundBody({
               className={cn(
                 "relative grid grid-cols-[2.5rem_minmax(0,1fr)] pb-5 last:pb-0",
                 live && !current && "cursor-pointer",
-                answer && "opacity-50 transition-opacity duration-150 hover:opacity-100",
               )}
               onClick={live && !current ? () => update(messageId, { index }) : undefined}
             >
@@ -139,6 +138,7 @@ export function QuestionRoundBody({
                         cwd={cwd}
                         threadRef={threadRef}
                         disabled={disabled}
+                        earlier={earlier}
                         onSend={onSend}
                       />
                     ) : (
