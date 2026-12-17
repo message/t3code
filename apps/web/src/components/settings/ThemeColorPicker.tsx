@@ -1,7 +1,8 @@
 import { convertRgbToHsl, parse, parseHex } from "culori/fn";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { PipetteIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PipetteIcon } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
 import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
@@ -17,20 +18,22 @@ import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 
-const COLOR_FORMATS = ["HEX", "RGB", "HSLA"] as const;
+const COLOR_FORMATS = ["HEX", "RGBA", "HSLA"] as const;
 type ColorFormat = (typeof COLOR_FORMATS)[number];
 
-// step is one wheel notch; coarse is Ctrl+wheel and Shift+arrows. digits is the stored precision.
+// step is one wheel notch; coarse is Ctrl+wheel and Shift+arrows. digits is the precision typed
+// or stepped values keep; a color read back from hex keeps more, so the fields show whole numbers.
 const RGB_CHANNELS = [
   { id: "r", label: msg("Red"), max: 255, digits: 0, step: 1, coarse: 10 },
   { id: "g", label: msg("Green"), max: 255, digits: 0, step: 1, coarse: 10 },
   { id: "b", label: msg("Blue"), max: 255, digits: 0, step: 1, coarse: 10 },
+  { id: "a", label: msg("Alpha"), max: 1, digits: 2, step: 0.01, coarse: 0.1 },
 ] as const;
 
 const HSLA_CHANNELS = [
   { id: "h", label: msg("Hue"), max: 360, digits: 0, step: 1, coarse: 10 },
-  { id: "s", label: msg("Saturation"), max: 100, digits: 1, step: 1, coarse: 10 },
-  { id: "l", label: msg("Lightness"), max: 100, digits: 1, step: 1, coarse: 10 },
+  { id: "s", label: msg("Saturation"), max: 100, digits: 0, step: 1, coarse: 10 },
+  { id: "l", label: msg("Lightness"), max: 100, digits: 0, step: 1, coarse: 10 },
   { id: "a", label: msg("Alpha"), max: 1, digits: 2, step: 0.01, coarse: 0.1 },
 ] as const;
 
@@ -101,6 +104,12 @@ async function samplePixelHex(
       const point = await pickWindowPoint(controller);
       hex = await pixelImageToHex(await captureThemePixel(point));
     } else if (EyeDropper) {
+      // The native picker snapshots the screen when it opens, so wait until the highlight
+      // overlays hidden by the sampling state are no longer painted.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      controller.signal.throwIfAborted();
       hex = (await new EyeDropper().open({ signal: controller.signal })).sRGBHex;
     } else {
       return null;
@@ -145,23 +154,25 @@ export function getThemeRoleLabel(
   return role.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());
 }
 
-function themeRgbToHex(value: string): string | null {
+function themeRgbToColor(value: string): string | null {
   const normalized = value
     .trim()
-    .replace(/^rgb\(\s*/i, "")
+    .replace(/^rgba?\(\s*/i, "")
     .replace(/\s*\)$/, "");
-  const channels = normalized
-    .split(/[,\s]+/)
+  const [r, g, b, a = 1, ...extra] = normalized
+    .split(/[,\s/]+/)
     .filter(Boolean)
     .map(Number);
+  const channels = [r, g, b];
   if (
-    channels.length !== 3 ||
-    channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255)
+    extra.length > 0 ||
+    channels.some((channel) => !Number.isInteger(channel) || channel! < 0 || channel! > 255) ||
+    !(a >= 0 && a <= 1)
   ) {
     return null;
   }
 
-  return rgbChannelsToHex(channels);
+  return withPickerAlpha(rgbChannelsToHex(channels as number[]), a);
 }
 
 function rgbChannelsToHex(channels: readonly number[]) {
@@ -203,8 +214,8 @@ function parsePickerColor(value: string, format: ColorFormat): string | null {
   switch (format) {
     case "HEX":
       return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(input) ? input : null;
-    case "RGB":
-      return themeRgbToHex(input);
+    case "RGBA":
+      return themeRgbToColor(input);
     case "HSLA":
       return /^hsla?\(.+\)$/.test(input) ? input : null;
   }
@@ -247,6 +258,25 @@ const NEUTRAL_HUE = 210;
 function roundTo(value: number, digits: number) {
   const scale = 10 ** digits;
   return Math.round(value * scale) / scale;
+}
+
+// Whole numbers in the fields, like Chrome's picker; the copied CSS keeps the stored precision.
+function formatPickerCss(
+  format: ColorFormat,
+  hex: string,
+  rgb: { r: number; g: number; b: number },
+  hsla: PickerHsl & { a: number },
+): string {
+  const a = roundTo(hsla.a, 2);
+  const alpha = a === 1 ? "" : ` / ${a}`;
+  switch (format) {
+    case "HEX":
+      return hex;
+    case "RGBA":
+      return `rgb(${rgb.r} ${rgb.g} ${rgb.b}${alpha})`;
+    case "HSLA":
+      return `hsl(${roundTo(hsla.h, 1)} ${roundTo(hsla.s, 1)}% ${roundTo(hsla.l, 1)}%${alpha})`;
+  }
 }
 
 function PickerChannelField({
@@ -334,6 +364,9 @@ function ThemeColorPickerPanel({
   onPickPixel: (() => void) | undefined;
 }) {
   const gt = useGT();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    onError: () => toastManager.add({ type: "error", title: gt`Could not copy the color` }),
+  });
   const hexValue = themeColorToHex(value) ?? "#000000";
   const normalizedValue = hexValue.slice(0, 7);
   const alpha = pickerAlpha(value, hexValue);
@@ -366,6 +399,9 @@ function ThemeColorPickerPanel({
     const nextHsv = hexToPickerHsv(hex.slice(0, 7), hsv.h);
     setHsv(hsl ? { ...nextHsv, h: hsl.h } : nextHsv);
     setEditedHsl(hsl);
+    // Our own commit echoes back as this hex; without this the sync below re-derives hue,
+    // saturation and lightness from the rounded hex and the fields drift.
+    setSyncedValue(hex.slice(0, 7));
     committer.flush();
     onChange(nextColor);
   };
@@ -373,7 +409,7 @@ function ThemeColorPickerPanel({
   const commitTextColor = (nextValue: string): boolean => {
     const nextColor = parsePickerColor(nextValue, format);
     if (!nextColor) return false;
-    const hex = format === "HSLA" ? themeColorToHex(nextColor) : nextColor;
+    const hex = format === "HEX" ? nextColor : themeColorToHex(nextColor);
     if (!hex) return false;
     commitColor(
       format !== "HSLA" && hex.length === 7 ? withPickerAlpha(hex, alpha) : nextColor,
@@ -386,14 +422,14 @@ function ThemeColorPickerPanel({
   const rgb = { r, g, b };
   const hsla = { ...(editedHsl ?? getPickerHsl(currentHex, hsv.h)), a: alpha };
   const channels =
-    format === "RGB"
+    format === "RGBA"
       ? RGB_CHANNELS.map((channel) => ({
           channel,
-          value: rgb[channel.id],
+          value: { ...rgb, a: alpha }[channel.id],
           onChange(next: number) {
-            const nextRgb = { ...rgb, [channel.id]: next };
+            const nextRgb = { ...rgb, a: alpha, [channel.id]: next };
             const hex = rgbChannelsToHex([nextRgb.r, nextRgb.g, nextRgb.b]);
-            commitColor(withPickerAlpha(hex, alpha), hex);
+            commitColor(withPickerAlpha(hex, nextRgb.a), hex);
           },
         }))
       : HSLA_CHANNELS.map((channel) => ({
@@ -408,6 +444,8 @@ function ThemeColorPickerPanel({
         }));
 
   const pickPixelLabel = gt`Sample a pixel`;
+  const copyLabel = gt`Copy ${{ format }} as CSS`;
+  const cssValue = formatPickerCss(format, currentHex, rgb, hsla);
 
   return (
     <div className="w-80 max-w-[calc(100vw-2rem)]">
@@ -479,40 +517,57 @@ function ThemeColorPickerPanel({
               </Toggle>
             ))}
           </ToggleGroup>
-          {format === "HEX" ? (
-            <Input
-              aria-label={gt`${{ label }} picker ${{ format }} value`}
-              font="mono"
-              nativeInput
-              onBlur={() => setDraft(null)}
-              onChange={(event) => {
-                const nextValue = event.currentTarget.value;
-                setDraft(nextValue);
-                commitTextColor(nextValue);
-              }}
-              onFocus={(event) => event.currentTarget.select()}
-              size="sm"
-              spellCheck={false}
-              value={draft ?? currentHex}
-            />
-          ) : (
-            <div
-              className={cn("grid gap-2", format === "RGB" ? "grid-cols-3" : "grid-cols-4")}
-              onPasteCapture={(event) => {
-                if (commitTextColor(event.clipboardData.getData("text"))) event.preventDefault();
-              }}
-            >
-              {channels.map(({ channel, value, onChange }) => (
-                <PickerChannelField
-                  key={channel.id}
-                  roleLabel={label}
-                  channel={channel}
-                  value={value}
-                  onChange={onChange}
+          <div className="flex items-start gap-2">
+            {format === "HEX" ? (
+              <div className="min-w-0 flex-1">
+                <Input
+                  aria-label={gt`${{ label }} picker ${{ format }} value`}
+                  font="mono"
+                  nativeInput
+                  onBlur={() => setDraft(null)}
+                  onChange={(event) => {
+                    const nextValue = event.currentTarget.value;
+                    setDraft(nextValue);
+                    commitTextColor(nextValue);
+                  }}
+                  onFocus={(event) => event.currentTarget.select()}
+                  size="sm"
+                  spellCheck={false}
+                  value={draft ?? currentHex}
                 />
-              ))}
-            </div>
-          )}
+              </div>
+            ) : (
+              <div
+                className="grid min-w-0 flex-1 grid-cols-4 gap-2"
+                onPasteCapture={(event) => {
+                  if (commitTextColor(event.clipboardData.getData("text"))) event.preventDefault();
+                }}
+              >
+                {channels.map(({ channel, value, onChange }) => (
+                  <PickerChannelField
+                    key={channel.id}
+                    roleLabel={label}
+                    channel={channel}
+                    value={value}
+                    onChange={onChange}
+                  />
+                ))}
+              </div>
+            )}
+            <SharedTooltipTrigger
+              label={copyLabel}
+              render={
+                <Button
+                  aria-label={copyLabel}
+                  onClick={() => copyToClipboard(cssValue, undefined)}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  {isCopied ? <CheckIcon /> : <CopyIcon />}
+                </Button>
+              }
+            />
+          </div>
         </div>
       </div>
     </div>
