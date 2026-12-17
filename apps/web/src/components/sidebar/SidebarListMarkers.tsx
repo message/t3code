@@ -3,6 +3,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import {
   animateSidebarLayoutChanges,
   sidebarMarkerId,
@@ -161,6 +163,8 @@ export function SidebarSectionHeader(props: {
   icon: ReactNode;
   /** A trailing count. */
   count: number;
+  /** Runs the chat's activity shimmer over the label. */
+  shimmer?: boolean;
   className?: string;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
@@ -187,7 +191,14 @@ export function SidebarSectionHeader(props: {
         data-testid={`sidebar-${shelf}-shelf-toggle`}
         accessory={<SectionCount count={props.count} />}
       >
-        {props.label}
+        {props.shimmer ? (
+          <span ref={observeVisibleAnimation} className="relative block truncate">
+            {props.label}
+            <ActivityShimmerOverlay>{props.label}</ActivityShimmerOverlay>
+          </span>
+        ) : (
+          props.label
+        )}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
   );

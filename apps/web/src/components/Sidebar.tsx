@@ -4241,6 +4241,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Working`}
                               icon={<ActivityIcon aria-hidden className="size-3.5 shrink-0" />}
                               count={workingThreads.length}
+                              shimmer={workingThreads.length > 0}
                               toggle={{
                                 expanded: workingShelfExpanded,
                                 onToggle: toggleWorkingShelf,
