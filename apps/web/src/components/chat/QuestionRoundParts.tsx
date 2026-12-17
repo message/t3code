@@ -44,7 +44,7 @@ const RADIUS = 6;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /** A ring that closes clockwise one question at a time, like GitHub's viewed-files count. */
-export function RoundProgress({ done, total }: { readonly done: number; readonly total: number }) {
+function RoundProgress({ done, total }: { readonly done: number; readonly total: number }) {
   return (
     <div className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs">
       <svg aria-hidden width="16" height="16" className="-rotate-90">
