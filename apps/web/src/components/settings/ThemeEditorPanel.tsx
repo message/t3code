@@ -235,6 +235,18 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["settingsNavIcon"],
       },
       {
+        id: "sidebar-section-rule",
+        label: msg("Sidebar section rules"),
+        role: "sidebarSectionRule",
+        roles: ["sidebarSectionRule"],
+      },
+      {
+        id: "sidebar-count-badge",
+        label: msg("Sidebar count badges"),
+        role: "sidebarCountBadge",
+        roles: ["sidebarCountBadge"],
+      },
+      {
         id: "sidebar-controls",
         label: msg("Sidebar controls"),
         role: "sidebarControlSurface",
