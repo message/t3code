@@ -750,6 +750,46 @@ export const checkSystemPermission = DesktopIpc.makeIpcMethod({
   }),
 });
 
+const ViewportFraction = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
+
+class ThemePixelCaptureError extends Schema.TaggedError<ThemePixelCaptureError>()(
+  "ThemePixelCaptureError",
+  { cause: Schema.Defect() },
+) {}
+
+export const captureThemePixel = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CAPTURE_THEME_PIXEL_CHANNEL,
+  payload: Schema.Struct({ x: ViewportFraction, y: ViewportFraction }),
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.window.captureThemePixel")(function* ({ x, y }, event) {
+    const window = yield* (yield* ElectronWindow.ElectronWindow).main;
+    if (
+      event === undefined ||
+      Option.isNone(window) ||
+      window.value.isDestroyed() ||
+      window.value.webContents.id !== event.sender.id
+    ) {
+      return null;
+    }
+    return yield* Effect.tryPromise({
+      try: async () => {
+        const image = await window.value.webContents.capturePage();
+        if (image.isEmpty()) return null;
+        const { width, height } = image.getSize();
+        return image
+          .crop({
+            x: Math.min(width - 1, Math.floor(x * width)),
+            y: Math.min(height - 1, Math.floor(y * height)),
+            width: 1,
+            height: 1,
+          })
+          .toDataURL();
+      },
+      catch: (cause) => new ThemePixelCaptureError({ cause }),
+    });
+  }),
+});
+
 export const restartAudioService = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.RESTART_AUDIO_SERVICE_CHANNEL,
   payload: Schema.Void,

@@ -1558,8 +1558,15 @@ html[data-theme-token-probe] *::after {
 }
 
 html[data-theme-inspector-highlight="tint"] .theme-inspector-spotlight-dimmer,
-html[data-theme-inspector-highlight="off"] #theme-inspector-spotlight {
+html[data-theme-inspector-highlight="off"] #theme-inspector-spotlight,
+body:has([data-theme-color-sampling]) #theme-inspector-spotlight,
+body:has([data-theme-color-sampling]) #theme-inspector-hover {
   display: none;
+}
+
+[data-theme-color-sampling] {
+  opacity: 0;
+  transition: none;
 }
 
 html[data-theme-inspector-highlight="dim"] .theme-inspector-spotlight-glow {
