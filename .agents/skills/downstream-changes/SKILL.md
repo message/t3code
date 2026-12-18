@@ -52,14 +52,16 @@ move it to `RETIRED.md` and link it from here.
    features is listed in both.
 5. Apply decisions `sync-upstream` handed over: set **Last decision** with the
    sync PR link; "take upstream" moves the section to Retired.
-6. Check every listed path exists:
+6. Compare each section's **Files** with the union computed in step 4. Check
+   for paths missing from the list as well as paths missing from the ref.
+   The following command checks the paths already listed:
    ```bash
    grep -oP '^- \*\*Files:\*\*.*' DOWNSTREAM.md | grep -oP '`\K[^`,]+(?=`)' | sort -u |
      while read -r f; do git cat-file -e "<ref>:$f" 2>/dev/null || echo "missing $f"; done
    ```
-   Done: prints nothing (files added in the current uncommitted change excepted),
-   and every commit from step 2 appears in at least one live section's
-   **Commits** or in Retired.
+   Done: every list matches its union, the command prints nothing (files added
+   in the current uncommitted change excepted), and every commit from step 2
+   appears in at least one live section's **Commits** or in Retired.
 
 Report the sections added, changed and retired. A first build is a draft for the
 user to proofread before it is committed.
