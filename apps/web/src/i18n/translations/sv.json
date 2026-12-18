@@ -23521,5 +23521,15 @@
   "14eafd2dfd8f3ebf": "Dämpa",
   "d90dcd518f53ed4b": "Färglägg",
   "b7316e14905ccd9a": "Inkorg",
-  "fabe33b2e2c27b73": "Utkast"
+  "fabe33b2e2c27b73": "Utkast",
+  "2677495a56fe2bd2": "Allt klart",
+  "d7eb1f4b15308474": [
+    "Starta en",
+    " ",
+    {
+      "t": "InlineButton",
+      "i": 1,
+      "c": "ny tråd"
+    }
+  ]
 }

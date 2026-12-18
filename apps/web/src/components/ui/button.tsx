@@ -110,9 +110,9 @@ function Button({ className, variant, size, render, ...props }: ButtonProps) {
 export { Button, buttonVariants, type ButtonSize, type ButtonVariant };
 
 const inlineButtonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-medium underline-offset-2 [text-align:var(--inline-button-text-align,center)] [white-space:var(--inline-button-white-space,nowrap)] hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64",
+  "inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-medium underline-offset-2 [text-align:var(--inline-button-text-align,center)] [white-space:var(--inline-button-white-space,nowrap)] focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64",
   {
-    defaultVariants: { tone: "default" },
+    defaultVariants: { tone: "default", underline: "hover" },
     variants: {
       touchTarget: {
         padded: "pointer-coarse:min-h-11 pointer-coarse:px-1.5",
@@ -123,6 +123,10 @@ const inlineButtonVariants = cva(
         destructive: "text-destructive/80 hover:text-destructive",
         picker: "gap-1 text-foreground hover:no-underline",
       },
+      underline: {
+        hover: "hover:underline",
+        subtle: "underline decoration-foreground/28 hover:decoration-foreground",
+      },
     },
   },
 );
@@ -130,12 +134,13 @@ const inlineButtonVariants = cva(
 export function InlineButton({
   className,
   tone,
+  underline,
   touchTarget,
   render,
   ...props
 }: useRender.ComponentProps<"button"> & VariantProps<typeof inlineButtonVariants>) {
   const defaultProps = {
-    className: cn(inlineButtonVariants({ tone, touchTarget }), className),
+    className: cn(inlineButtonVariants({ tone, underline, touchTarget }), className),
     "data-slot": "inline-button",
     type: render ? undefined : ("button" as const),
   };

@@ -265,6 +265,7 @@ import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
+import { InlineButton } from "./ui/button";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import {
   joinableGroups,
@@ -2508,6 +2509,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const listMotionAnimate = dragState === null && sidebarListItems.length + allDraftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
+  const showInboxEmptyState =
+    !isSearchingThreads &&
+    !hasProjectFolders &&
+    !showEmptyState &&
+    allDraftIds.length === 0 &&
+    pinnedThreads.length === 0 &&
+    activeThreads.length === 0 &&
+    sidebarListItems.length > 0;
   const shelfLayoutKey = [
     inboxExpanded,
     draftsExpanded,
@@ -2515,6 +2524,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
+    showInboxEmptyState,
   ].join(":");
   const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
@@ -4245,6 +4255,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               isDropTarget={dragTargetSection === "active"}
                             />,
                           );
+                          if (showInboxEmptyState && from === null) {
+                            items.push(
+                              <li
+                                key="inbox-empty"
+                                data-testid="sidebar-inbox-empty"
+                                className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1.5 px-4 py-6 text-center text-xs text-muted-foreground/60"
+                              >
+                                <InboxIcon
+                                  aria-hidden
+                                  className="mb-0.5 size-4 text-muted-foreground/40"
+                                />
+                                <span className="font-medium text-muted-foreground/80">
+                                  <T>All caught up</T>
+                                </span>
+                                <span>
+                                  <T>
+                                    Start a{" "}
+                                    <InlineButton
+                                      tone="muted"
+                                      underline="subtle"
+                                      disabled={projects.length === 0}
+                                      onClick={handleNewThreadClick}
+                                    >
+                                      new thread
+                                    </InlineButton>
+                                  </T>
+                                </span>
+                              </li>,
+                            );
+                          }
                           break;
                         case "working-header":
                           items.push(
