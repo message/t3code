@@ -18,6 +18,7 @@ import {
   PROJECT_ID,
   answerRpc,
   installFakeEnvironment,
+  threadWithHistory,
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
@@ -34,6 +35,39 @@ vi.mock(
     return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
   },
 );
+
+it("opens a new thread from a live breadcrumb and switches the draft project from its breadcrumb", async () => {
+  const projectId = ProjectId.make("project-picker-target");
+  const thread = threadWithHistory("project-picker", 1);
+  using _environment = installFakeEnvironment([thread], {
+    extraProjects: [{ id: projectId, title: "Website" }],
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  const breadcrumb = page.getByRole("navigation", { name: "Thread breadcrumb" });
+  await breadcrumb.getByRole("button", { name: "New thread in render" }).click();
+  await expect.element(breadcrumb.getByText("New thread")).toBeVisible();
+  const draftPath = router.state.location.pathname;
+  expect(draftPath).toMatch(/^\/draft\//);
+  const composer = page.getByRole("textbox", { name: "Message New thread" });
+  await composer.fill("Update the home page");
+
+  await breadcrumb.getByRole("combobox", { name: "render" }).click();
+  await page.getByRole("combobox", { name: "Search projects" }).fill("Web");
+  await page.getByRole("option", { name: "Website" }).click();
+
+  await expect.element(breadcrumb.getByRole("combobox", { name: "Website" })).toBeVisible();
+  await expect.element(composer).toHaveTextContent("Update the home page");
+  expect(router.state.location.pathname).toBe(draftPath);
+});
 
 it("starting without a project moves focus to the newly mounted No project trigger", async () => {
   const scratchProjectId = ProjectId.make("project-scratch");
@@ -74,7 +108,6 @@ it("starting without a project moves focus to the newly mounted No project trigg
     expect(trigger?.textContent).toBe("No project");
     expect(document.activeElement).toBe(trigger);
   });
-  await expect.element(page.getByRole("combobox", { name: "No project" })).toHaveFocus();
 });
 
 it("lays a right-to-left project name out right to left in the project tooltip", async () => {
@@ -97,7 +130,7 @@ it("lays a right-to-left project name out right to left in the project tooltip",
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
 
-  const trigger = page.getByRole("combobox", { name: projectTitle });
+  const trigger = page.getByRole("heading").getByRole("combobox", { name: projectTitle });
   await expect.element(trigger).toBeVisible();
   await trigger.hover();
 

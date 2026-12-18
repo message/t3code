@@ -5,7 +5,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "~/contextMenuSource";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { DraftId } from "~/composerDraftStore";
 import {
   resolveProjectDisplayTitle,
   selectProjectGroupingSettings,
@@ -53,6 +54,7 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { DraftProjectBreadcrumb } from "./DraftProjectPicker";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -64,6 +66,9 @@ interface ChatHeaderProps {
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
+  draftProjectSelection?:
+    | { draftId: DraftId; onSelectProject: (project: EnvironmentProject) => void }
+    | undefined;
   /** Omitted where the project is a plain label: a thread pop-out starts no threads. */
   onNewThreadInProject?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
@@ -90,6 +95,7 @@ export const ChatHeader = memo(function ChatHeader({
   parentThreadLink,
   onOpenThread,
   rightPanelOpen,
+  draftProjectSelection,
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
@@ -301,7 +307,15 @@ export const ChatHeader = memo(function ChatHeader({
         {activeProject ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
-              {onNewThreadInProject === undefined ? (
+              {draftProjectSelection ? (
+                <DraftProjectBreadcrumb
+                  {...draftProjectSelection}
+                  activeProjectRef={scopeProjectRef(activeProject.environmentId, activeProject.id)}
+                  activeProjectTitle={activeProject.title}
+                >
+                  {projectLabel}
+                </DraftProjectBreadcrumb>
+              ) : onNewThreadInProject === undefined ? (
                 <SharedTooltipTrigger
                   render={
                     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground" />
