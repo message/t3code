@@ -41,6 +41,33 @@ Open **Custom CSS** in the theme editor for styling beyond palette colors. Custo
 - External resource loading (`@import`, `image-set()`, and non-`data:`/`#id` `url()`) is blocked for security. Use a [background image](#background-image) for full-size images.
 - **Recovery**: If custom CSS hides something you need, run `t3 theme set t3-chat` on the server or press `Cmd+Option+A` / `Ctrl+Alt+A` to switch themes.
 
+#### Sidebar section headers
+
+These rules resize the icons, titles, and count badges for Drafts, Inbox, Working, Snoozed, and Settled. **Sidebar count badges** in the advanced palette sets their shared background. Custom CSS can also set the text color and give an individual section its own background.
+
+```css
+[data-sidebar-section-icon] {
+  width: 18px;
+  height: 18px;
+}
+
+[data-sidebar-section-title] {
+  font-size: 14px;
+}
+
+[data-sidebar-section-badge] {
+  font-size: 12px;
+  padding: 1px 8px;
+}
+
+[data-sidebar-section-header="working"] [data-sidebar-section-badge] {
+  background-color: #244b3e;
+  color: #fff;
+}
+```
+
+Use `drafts`, `inbox`, `working`, `snoozed`, or `settled` in the section selector.
+
 ### Ask an agent
 
 An agent running on the same machine as the server in **Full access** mode can restyle T3 Code for you (for example, "give T3 Code a solarized theme"). It publishes an [environment theme](#environment-themes) and switches connected web and desktop clients to it. Ask the agent to switch back to a built-in theme to undo. It can also arrange thread rows in the sidebar and the mobile thread list (for example, "put the branch on the top line and hide the project name"). Each device applies the layout once; your own later edits in **Settings → Appearance** (mobile: **Settings → Thread rows**) win.

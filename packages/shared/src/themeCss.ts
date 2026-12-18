@@ -119,6 +119,19 @@ export function themeCssLoadsRemoteFiles(css: string): boolean {
 export const THEME_CSS_HOOKS = [
   { selector: '[data-slot="sidebar"]', styles: "app sidebar" },
   { selector: '[data-slot="sidebar-inner"]', styles: "sidebar surface" },
+  {
+    selector: "[data-sidebar-section-header]",
+    styles: 'sidebar section header for "drafts", "inbox", "working", "snoozed", and "settled"',
+  },
+  {
+    selector: "[data-sidebar-section-icon]",
+    styles: "width, height, and color of the leading icon",
+  },
+  { selector: "[data-sidebar-section-title]", styles: "font-size of the section title" },
+  {
+    selector: "[data-sidebar-section-badge]",
+    styles: "font-size, padding, color, and background-color of the count badge",
+  },
   { selector: "[data-thread-item]", styles: "sidebar thread row" },
   {
     selector: '[data-slot="project-monogram"]',

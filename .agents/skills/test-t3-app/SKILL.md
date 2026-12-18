@@ -48,6 +48,9 @@ Stop verification and explain the blocker only if the tools are absent or
 
 Navigate to the complete startup pairing URL once with
 `preview_navigate`, then use `preview_snapshot` and T3's interaction tools.
+If the blank tab disappears before navigation, call `preview_open` with the
+`environment-port` target and pass the pairing URL's path, query, and fragment
+as its `path` so opening and navigation happen together.
 If the token was consumed or expired, run `node apps/server/src/bin.ts pair`
 for a fresh one. Keep using the same tab.
 
