@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import {
@@ -13,11 +14,80 @@ import {
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
+export const SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME =
+  "sticky top-0 z-10 bg-sidebar surface-grain px-0.5";
+
+const SIDEBAR_STICKY_HEADER_ATTR = "data-sidebar-sticky-header";
+
+/**
+ * Pushes each stuck section header up as the next section header meets it, so the flat list
+ * transitions like grouped sticky headers instead of overlapping and slicing the previous label.
+ */
+export function createStickySidebarHeaders(list: HTMLUListElement) {
+  const viewport = list.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+  if (!viewport) return () => {};
+  const offsets = new Map<HTMLElement, number>();
+  const clear = (header: HTMLElement) => {
+    if (offsets.delete(header)) header.style.removeProperty("translate");
+  };
+  const update = () => {
+    const headers = [...list.querySelectorAll<HTMLElement>(`[${SIDEBAR_STICKY_HEADER_ATTR}]`)];
+    const active = new Set(headers);
+    for (const header of offsets.keys()) {
+      if (!active.has(header)) clear(header);
+    }
+    if (headers.length < 2) {
+      for (const header of headers) clear(header);
+      return;
+    }
+    const rects = headers.map((header) => header.getBoundingClientRect());
+    const pushes = new Array<number>(headers.length).fill(0);
+    let nextTop = Infinity;
+    for (let i = headers.length - 1; i >= 0; i--) {
+      const header = headers[i]!;
+      const rect = rects[i]!;
+      const rawTop = rect.top - (offsets.get(header) ?? 0);
+      const push = Math.min(0, nextTop - (rawTop + rect.height));
+      pushes[i] = push;
+      nextTop = rawTop + push;
+    }
+    for (let i = 0; i < headers.length; i++) {
+      const header = headers[i]!;
+      const push = pushes[i]!;
+      if (push === 0) {
+        clear(header);
+      } else {
+        offsets.set(header, push);
+        header.style.translate = `0 ${push}px`;
+      }
+    }
+  };
+  const stopResize = observeResize(list, update);
+  const childObserver = new MutationObserver(update);
+  childObserver.observe(list, { childList: true });
+  const attrObserver = new MutationObserver(update);
+  attrObserver.observe(list, {
+    attributes: true,
+    attributeFilter: [SIDEBAR_STICKY_HEADER_ATTR],
+    subtree: true,
+  });
+  viewport.addEventListener("scroll", update, { passive: true });
+  update();
+  return () => {
+    viewport.removeEventListener("scroll", update);
+    childObserver.disconnect();
+    attrObserver.disconnect();
+    stopResize();
+    for (const header of offsets.keys()) clear(header);
+  };
+}
+
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
   className?: string;
   children?: ReactNode;
   revealOverflow?: boolean;
+  sticky?: boolean | undefined;
   /** Where the marker sits in a section: index.css gaps after the section's last item. */
   card?: "head" | "row" | undefined;
   "data-testid"?: string;
@@ -39,6 +109,7 @@ function SortableSidebarMarker(props: {
       data-thread-selection-safe
       data-testid={props["data-testid"]}
       data-sidebar-card={props.card}
+      data-sidebar-sticky-header={props.sticky ? "" : undefined}
       className={cn("list-none", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
@@ -106,7 +177,10 @@ export function SidebarSectionPlaceholder(props: {
       data-testid={`sidebar-${props.marker}`}
       // The headless settled marker sits between its header and first row, so it continues the section.
       card={props.heading ? "head" : props.marker === "settled-placeholder" ? "row" : undefined}
-      className={cn("relative mx-0.5", !props.heading && "-mb-px h-0")}
+      sticky={props.heading !== undefined}
+      className={
+        props.heading ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "relative mx-0.5 -mb-px h-0"
+      }
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
         props.marker === "settled-placeholder" && props.showHint && props.isDropTarget
@@ -174,6 +248,7 @@ export function SidebarSectionHeader(props: {
   shimmer?: boolean;
   className?: string;
   isDropTarget?: boolean;
+  sticky?: boolean | undefined;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf =
@@ -187,7 +262,11 @@ export function SidebarSectionHeader(props: {
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       card="head"
-      className={cn("relative mx-0.5", props.className)}
+      sticky={props.sticky}
+      className={cn(
+        props.sticky ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "relative mx-0.5",
+        props.className,
+      )}
     >
       <SidebarSectionToggle
         section={shelf}
