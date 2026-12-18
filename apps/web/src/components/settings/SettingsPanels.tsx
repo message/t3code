@@ -862,6 +862,7 @@ export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
   const setting = useSearchableSetting();
+  const inboxBadgeSetting = setting("inbox-icon-badge");
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
@@ -875,6 +876,19 @@ export function GeneralSettingsPanel() {
     <SettingsPageContainer>
       <SettingsSection id="notifications" title={gt`Notifications`}>
         <NotificationSettings />
+        {window.desktopBridge?.setInboxBadge ? (
+          <SettingsRow
+            {...inboxBadgeSetting}
+            description={<T>Show the Inbox count on the app icon in the Dock or taskbar.</T>}
+            control={
+              <Switch
+                checked={settings.inboxIconBadgeEnabled}
+                onCheckedChange={(checked) => updateSettings({ inboxIconBadgeEnabled: checked })}
+                aria-label={inboxBadgeSetting.title}
+              />
+            }
+          />
+        ) : null}
         <SettingsRow
           {...setting("in-app-notifications")}
           description={

@@ -1,4 +1,7 @@
 {
+  "9b1b8731c176c82e": "Badge de la boîte de réception",
+  "84308db35059fc95": "Affiche le nombre d’éléments de la boîte de réception sur l’icône de l’app dans le Dock ou la barre des tâches.",
+  "62ac5ed8bec14779": "dock barre des tâches icône compteur",
   "31d71c5307011ddf": ["Ligne ", ["number"]],
   "3ffb44e31ade0d2e": "Ajouter une ligne",
   "1be067aec415a420": ["Supprimer « ", ["row"], " »"],

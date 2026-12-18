@@ -870,6 +870,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("notification toast popup completion input approval failure")],
   },
   {
+    id: "inbox-icon-badge",
+    title: msg("Inbox icon badge"),
+    to: "/settings/general",
+    desktopOnly: true,
+    searchTerms: [msg("dock taskbar counter")],
+  },
+  {
     id: "language",
     title: msg("Language"),
     to: "/settings/general",
@@ -1905,6 +1912,7 @@ export function settingsForThisPlatform(
   return items.filter(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
+      (item.id !== "inbox-icon-badge" || window.desktopBridge?.setInboxBadge !== undefined) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),

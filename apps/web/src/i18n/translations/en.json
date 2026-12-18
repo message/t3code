@@ -1,4 +1,7 @@
 {
+  "9b1b8731c176c82e": "Inbox icon badge",
+  "84308db35059fc95": "Show the Inbox count on the app icon in the Dock or taskbar.",
+  "62ac5ed8bec14779": "dock taskbar counter",
   "31d71c5307011ddf": ["Row ", ["number"]],
   "3ffb44e31ade0d2e": "Add row",
   "1be067aec415a420": ["Remove ", ["row"]],

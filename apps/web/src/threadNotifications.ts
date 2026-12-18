@@ -39,26 +39,36 @@ export function threadNotificationTag(environmentId: EnvironmentId, threadId: Th
 let originalFavicon: HTMLLinkElement | undefined;
 let badgeFavicon: HTMLLinkElement | undefined;
 
+function drawBadge(count: number, maxCount: number): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const label = count > maxCount ? `${maxCount}+` : String(count);
+  context.fillStyle = "#e5484d";
+  context.beginPath();
+  context.arc(32, 32, 28, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "white";
+  context.font = `600 ${label.length === 1 ? 40 : label.length === 2 ? 30 : 24}px "Segoe UI", sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(label, 32, 34);
+  return canvas.toDataURL("image/png");
+}
+
+export function setInboxBadge(count: number) {
+  const bridge = window.desktopBridge;
+  if (!bridge?.setInboxBadge) return;
+  const image = count > 0 && bridge.getClientPlatform() === "win32" ? drawBadge(count, 99) : null;
+  void bridge.setInboxBadge({ count, image }).catch(() => undefined);
+}
+
 export function setNotificationBadge(count: number) {
   const bridge = window.desktopBridge;
-  let image: string | null = null;
-  if (count > 0 && (!bridge || bridge.getClientPlatform() === "win32")) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
-    const context = canvas.getContext("2d");
-    if (context) {
-      context.fillStyle = "#e5484d";
-      context.beginPath();
-      context.arc(32, 32, 28, 0, Math.PI * 2);
-      context.fill();
-      context.fillStyle = "white";
-      context.font = `600 ${count > 9 ? 30 : 40}px "Segoe UI", sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillText(count > 9 ? "9+" : String(count), 32, 34);
-      image = canvas.toDataURL("image/png");
-    }
-  }
+  if (bridge?.setInboxBadge) return;
+  const image =
+    count > 0 && (!bridge || bridge.getClientPlatform() === "win32") ? drawBadge(count, 9) : null;
   if (!bridge) {
     if (image) {
       if (!badgeFavicon) {

@@ -1,4 +1,7 @@
 {
+  "9b1b8731c176c82e": "Licznik skrzynki odbiorczej",
+  "84308db35059fc95": "Pokazuje liczbę elementów w skrzynce odbiorczej na ikonie aplikacji w Docku lub na pasku zadań.",
+  "62ac5ed8bec14779": "dock pasek zadań ikona licznik",
   "31d71c5307011ddf": ["Wiersz ", ["number"]],
   "3ffb44e31ade0d2e": "Dodaj wiersz",
   "1be067aec415a420": ["Usuń „", ["row"], "”"],

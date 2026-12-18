@@ -73,7 +73,7 @@ interface WatchedEnvironment {
 
 /**
  * Turns thread status transitions in every connected environment into sounds, in-app toasts,
- * and desktop notifications, and keeps the dock badge in step with the unread ones.
+ * and desktop notifications, and keeps the browser tab badge in step with the unread ones.
  */
 export function startThreadNotifications(
   registry: AtomRegistry.AtomRegistry,
