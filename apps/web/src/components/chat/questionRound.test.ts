@@ -83,6 +83,42 @@ it("offers a list as options only when the recommendation names one of its items
   // Steps to agree with: the list stays in the body.
   expect(ask(numbered, "Yes.")).toMatchObject({ options: [], body: numbered });
   expect(ask(numbered, "Yes, 2 commits.").options).toEqual([]);
+
+  // Bold option markers and parenthetical notes after named options.
+  const boldLetters = "Pick:\n- **A)** first\n- **(B)** second\n**C) third**";
+  expect(ask(boldLetters, "**Option A** (fast): avoids jumping.")).toMatchObject({
+    body: "Pick:",
+    options: [
+      { marker: "A", text: "first" },
+      { marker: "B", text: "second" },
+      { marker: "C", text: "**third**" },
+    ],
+    recommended: [0],
+    reason: "(fast): avoids jumping.",
+    recommendation: "first. (fast): avoids jumping.",
+    showMarkers: false,
+  });
+  expect(ask(boldLetters, "**Option C (label)**: works.")).toMatchObject({
+    recommended: [2],
+    reason: "(label): works.",
+    recommendation: "**third**. (label): works.",
+  });
+  expect(
+    ask("Pick:\n**1.** one\n**2.** two", "**Вариант 1** (`26rem` / `416px`): fits better."),
+  ).toMatchObject({
+    options: [
+      { marker: "1", text: "one" },
+      { marker: "2", text: "two" },
+    ],
+    recommended: [0],
+    reason: "(`26rem` / `416px`): fits better.",
+    recommendation: "one. (`26rem` / `416px`): fits better.",
+    showMarkers: false,
+  });
+  expect(ask("Pick:\n- A)** one\n- B)** two", "Option A")).toMatchObject({ options: [] });
+  expect(ask("Pick:\n- f) first\n- g) second", "f(x) is unrelated.")).toMatchObject({
+    options: [],
+  });
 });
 
 it.each([
