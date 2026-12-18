@@ -349,6 +349,7 @@ import {
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import { useDraftProjectSelection } from "./chat/DraftProjectPicker";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { pendingDraftWork } from "./chat/pendingDraftWork";
 import {
@@ -606,6 +607,10 @@ export default function ChatView(props: ChatViewProps) {
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
+  const { selectDraftProject, startScratchDraft } = useDraftProjectSelection(
+    draftId,
+    handleNewThread,
+  );
   const routeThreadRef = scopeThreadRef(environmentId, threadId);
   const routeThreadKey = scopedThreadKey(routeThreadRef);
   const currentRouteThreadKeyRef = useRef<string | null>(routeThreadKey);
@@ -4123,7 +4128,11 @@ export default function ChatView(props: ChatViewProps) {
               parentThreadLink={headerParentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // A pop-out is pinned to its thread, so its project is a label there.
+              draftProjectSelection={
+                !poppedOut && isLocalDraftThread && draftId !== null
+                  ? { draftId, onSelectProject: selectDraftProject }
+                  : undefined
+              }
               {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
               {...(activeDraftLogicalProjectKey
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
@@ -4349,6 +4358,8 @@ export default function ChatView(props: ChatViewProps) {
                           draftId={draftId}
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProject?.title ?? null}
+                          onSelectProject={selectDraftProject}
+                          startScratchDraft={startScratchDraft}
                         />
                       </div>
                     </div>

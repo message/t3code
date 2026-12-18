@@ -1,0 +1,541 @@
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
+import type { DraftId } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import {
+  resolveEnvironmentMachineKind,
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type ResolvedKeybindingsConfig,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
+import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import type { ProjectFaviconTarget } from "@t3tools/client-runtime/project-favicon-cache";
+import { useAtomValue } from "@effect/atom-react";
+import { useRef, useState, type ReactNode } from "react";
+
+import { openCommandPalette } from "~/commandPaletteBus";
+import { shortcutLabelForCommand } from "~/keybindings";
+import { primaryServerKeybindingsAtom } from "~/state/server";
+import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
+import { moveDraftToProject } from "~/lib/moveDraftToProject";
+import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
+import { useScratchProject } from "~/hooks/useScratchProject";
+import { textDirection } from "~/textDirection";
+import { useClientSettings } from "~/hooks/useSettings";
+import {
+  groupIconFallbacks,
+  isPickableProjectMember,
+  pickableProjectGroups,
+  resolveProjectDisplayTitle,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import {
+  buildSidebarProjectPickerEntries,
+  projectGroupsSpanEnvironments,
+  type SidebarProjectPickerEntry,
+  type SidebarProjectSnapshot,
+} from "~/sidebarProjectGrouping";
+import { useProjects } from "~/state/entities";
+import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { ProjectFavicon } from "../ProjectFavicon";
+import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
+import { useSortedProjectGroups } from "../CommandPaletteLookups";
+import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
+import {
+  Combobox,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxTrigger,
+} from "../ui/combobox";
+import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { projectIconColorClassName } from "../../projectIconColors";
+import { deriveProjectIdentity } from "../../projectIdentity";
+import { DraftProjectName } from "./DraftProjectName";
+import { projectFaviconUrlAtom } from "~/state/assets";
+import { DraftSketchUnderline } from "./DraftSketchUnderline";
+import { useFaviconAccent } from "./useFaviconAccent";
+
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { NewThreadHandler } from "~/hooks/useHandleNewThread";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { T, useGT } from "gt-react";
+import { FolderPlusIcon } from "lucide-react";
+import { InlineButton } from "../ui/button";
+
+const ADD_PROJECT_VALUE = "add-project";
+
+const EMPTY_STRING_LIST: readonly string[] = [];
+const EMPTY_PICKER_ENTRY_MAP: ReadonlyMap<string, SidebarProjectPickerEntry> = new Map();
+
+function identityKey(value: string) {
+  return value;
+}
+
+const breadcrumbTriggerClassName =
+  "inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+interface DraftProjectPickerOptions {
+  readonly draftId: DraftId | null;
+  readonly activeProjectRef: ScopedProjectRef | null;
+  readonly activeProjectTitle: string | null;
+  readonly onSelectProject: (project: EnvironmentProject) => void;
+}
+
+export function useDraftProjectSelection(
+  draftId: DraftId | null,
+  openProjectDraft: NewThreadHandler,
+) {
+  // The picker can change the draft's target while the no-project home is
+  // still being opened; a stale continuation must not retarget it again. Picking
+  // a project clears the pending request, and the draft session is compared
+  // against the store when the scratch project arrives.
+  const pendingScratchRef = useRef<symbol | null>(null);
+  const draftTargetKey = useStableCallback(() => {
+    const session = draftId ? useComposerDraftStore.getState().getDraftSession(draftId) : null;
+    return session
+      ? `${draftId}:${session.environmentId}:${session.projectId}:${session.logicalProjectKey}`
+      : null;
+  });
+  const selectProject = (project: EnvironmentProject) => {
+    if (!draftId) {
+      return;
+    }
+    pendingScratchRef.current = null;
+    if (!moveDraftToProject(draftId, project)) {
+      const projectRef = scopeProjectRef(project.environmentId, project.id);
+      const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
+      return group ? openProjectDraft(projectRef, { group }) : openProjectDraft(projectRef);
+    }
+  };
+  const startScratch = async (
+    environmentId: EnvironmentId,
+    openScratchProject: (environmentId: EnvironmentId) => Promise<EnvironmentProject | null>,
+  ): Promise<boolean> => {
+    const request = Symbol("scratch");
+    pendingScratchRef.current = request;
+    const requestedTarget = draftTargetKey();
+    const project = await openScratchProject(environmentId);
+    if (!project || pendingScratchRef.current !== request || draftTargetKey() !== requestedTarget) {
+      return false;
+    }
+    pendingScratchRef.current = null;
+    await selectProject(project);
+    return true;
+  };
+
+  return {
+    selectDraftProject: useStableCallback(selectProject),
+    startScratchDraft: useStableCallback(startScratch),
+  };
+}
+
+export function DraftProjectBreadcrumb({
+  children,
+  ...options
+}: DraftProjectPickerOptions & { readonly children: ReactNode }) {
+  return useDraftProjectPicker(options, children).projectSelector;
+}
+
+export function useDraftProjectPicker(
+  { draftId, activeProjectRef, activeProjectTitle, onSelectProject }: DraftProjectPickerOptions,
+  breadcrumb?: ReactNode,
+) {
+  const gt = useGT();
+  const projects = useProjects();
+  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const { environments } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
+  const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const environmentLabelById = new Map(
+    environments.map((environment) => [environment.environmentId, environment.label] as const),
+  );
+  const projectGroups = useSortedProjectGroups(environmentLabelById);
+  const pickableGroups = pickableProjectGroups(projectGroups);
+  const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
+  const environmentMachineById = new Map(
+    environments.map(
+      (environment) =>
+        [
+          environment.environmentId,
+          resolveEnvironmentMachineKind(environment.serverConfig),
+        ] as const,
+    ),
+  );
+  const activeProjectGroup =
+    activeProjectRef === null
+      ? null
+      : (projectGroups.find((group) =>
+          group.memberProjectRefs.some(
+            (projectRef) => scopedProjectKey(projectRef) === scopedProjectKey(activeProjectRef),
+          ),
+        ) ?? null);
+  const activeProjectKey = activeProjectGroup?.projectKey ?? "";
+  const canChooseProject = pickableGroups.some((group) =>
+    group.memberProjects.some(isPickableProjectMember),
+  );
+  const activeProject =
+    activeProjectRef === null
+      ? null
+      : (projects.find(
+          (project) =>
+            project.environmentId === activeProjectRef.environmentId &&
+            project.id === activeProjectRef.projectId,
+        ) ?? null);
+  const resolvedProjectTitle = activeProject
+    ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
+    : activeProjectTitle;
+  const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
+  const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
+  const isScratchDraft =
+    activeProject !== null &&
+    isScratchProject(activeProject, scratchWorkspaceRootFor(activeProject.environmentId));
+
+  const accentIcon = activeProjectGroup?.projectIcon ?? activeProject?.projectIcon;
+
+  const projectSelector = canChooseProject ? (
+    <DraftProjectPicker
+      breadcrumb={breadcrumb}
+      pickableGroups={pickableGroups}
+      activeProjectRef={activeProjectRef}
+      activeProjectKey={activeProjectKey}
+      faviconTarget={
+        activeProject && !isScratchDraft && !accentIcon
+          ? {
+              environmentId: activeProject.environmentId,
+              cwd: activeProject.workspaceRoot,
+              faviconPath: activeProject.faviconPath,
+            }
+          : null
+      }
+      underlineClassName={projectIconColorClassName(
+        accentIcon && accentIcon.kind !== "emoji"
+          ? accentIcon.color
+          : deriveProjectIdentity(resolvedProjectTitle ?? "").color,
+      )}
+      resolvedProjectTitle={resolvedProjectTitle}
+      isScratchDraft={isScratchDraft}
+      showProjectEnvironments={showProjectEnvironments}
+      primaryEnvironmentId={primaryEnvironmentId}
+      environmentMachineById={environmentMachineById}
+      keybindings={keybindings}
+      scratchWorkspaceRootFor={scratchWorkspaceRootFor}
+      onSelectProject={onSelectProject}
+      onOpenAddProject={openAddProject}
+    />
+  ) : (
+    <button
+      type="button"
+      onClick={openAddProject}
+      aria-label={breadcrumb && isScratchDraft ? gt`No project` : undefined}
+      className={
+        breadcrumb
+          ? breadcrumbTriggerClassName
+          : "pointer-events-auto inline min-w-0 max-w-full cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      }
+    >
+      {breadcrumb ?? (
+        <DraftProjectName value={resolvedProjectTitle ?? gt`Add a project`} singleLine />
+      )}
+    </button>
+  );
+
+  return {
+    projectSelector,
+    resolvedProjectTitle,
+    canChooseProject,
+    isScratchDraft,
+    environments,
+    keybindings,
+    scratchWorkspaceRoot,
+    scratchTargetEnvironmentId,
+    openScratchProject,
+  };
+}
+
+// A project without an explicit icon shows its favicon, so the underline takes that image's colour;
+// the hash colour in `className` stays as the fallback for grey, blank or unreadable icons.
+function FaviconSketchUnderline({
+  target,
+  className,
+}: {
+  readonly target: ProjectFaviconTarget;
+  readonly className: string;
+}) {
+  const src = useAtomValue(projectFaviconUrlAtom(target));
+  return <DraftSketchUnderline className={className} color={useFaviconAccent(src)} />;
+}
+
+function DraftProjectPicker({
+  breadcrumb,
+  pickableGroups,
+  activeProjectRef,
+  activeProjectKey,
+  underlineClassName,
+  faviconTarget,
+  resolvedProjectTitle,
+  isScratchDraft,
+  showProjectEnvironments,
+  primaryEnvironmentId,
+  environmentMachineById,
+  keybindings,
+  scratchWorkspaceRootFor,
+  onSelectProject,
+  onOpenAddProject,
+}: {
+  readonly breadcrumb: ReactNode;
+  readonly pickableGroups: readonly SidebarProjectSnapshot[];
+  readonly activeProjectRef: ScopedProjectRef | null;
+  readonly activeProjectKey: string;
+  readonly underlineClassName: string;
+  readonly faviconTarget: ProjectFaviconTarget | null;
+  readonly resolvedProjectTitle: string | null;
+  readonly isScratchDraft: boolean;
+  readonly showProjectEnvironments: boolean;
+  readonly primaryEnvironmentId: EnvironmentId | null;
+  readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
+  readonly onSelectProject: (project: SidebarProjectPickerEntry["targetProject"]) => void;
+  readonly onOpenAddProject: () => void;
+}) {
+  const gt = useGT();
+  const triggerLabel = isScratchDraft
+    ? gt`No project`
+    : (resolvedProjectTitle ?? gt`Choose a project`);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [popupMounted, setPopupMounted] = useState(false);
+  const hasPopupContent = pickerOpen || popupMounted;
+  const [pickerQuery, setPickerQuery] = useState("");
+  const baseFilter = ComboboxPrimitive.useFilter();
+  const combobox = useVirtualizedCombobox();
+  const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
+
+  const projectPickerEntries = hasPopupContent
+    ? buildSidebarProjectPickerEntries({
+        groups: pickableGroups,
+        preferredProjectRef: activeProjectRef,
+      })
+    : [];
+  const projectEntryByKey: ReadonlyMap<string, SidebarProjectPickerEntry> = hasPopupContent
+    ? new Map(projectPickerEntries.map((entry) => [entry.group.projectKey, entry] as const))
+    : EMPTY_PICKER_ENTRY_MAP;
+  const menuEntries = hasPopupContent
+    ? projectPickerEntries.filter(
+        ({ targetProject }) =>
+          !isScratchProject(targetProject, scratchWorkspaceRootFor(targetProject.environmentId)),
+      )
+    : [];
+  // The active project always leads buildSidebarProjectPickerEntries, so seeding it while closed
+  // lets Base UI resolve selectedIndex = 0 before open without building every picker entry.
+  const baseKeys: readonly string[] = hasPopupContent
+    ? [...menuEntries.map(({ group }) => group.projectKey), ADD_PROJECT_VALUE]
+    : activeProjectKey.length > 0
+      ? [activeProjectKey]
+      : EMPTY_STRING_LIST;
+
+  // Pinning from a row keeps rows in place while the picker is open.
+  const orderedKeys = useOrderWhileOpen(baseKeys, identityKey, hasPopupContent);
+
+  const pickerSearch = hasPopupContent ? pickerQuery.trim().normalize("NFC") : "";
+  const filteredKeys =
+    !hasPopupContent || pickerSearch.length === 0
+      ? orderedKeys
+      : orderedKeys.filter((key) => {
+          if (key === ADD_PROJECT_VALUE) return false;
+          const entry = projectEntryByKey.get(key);
+          return (
+            entry !== undefined &&
+            baseFilter.contains(entry.group.displayName.normalize("NFC"), pickerSearch)
+          );
+        });
+  const labelForKey = (key: string) =>
+    key === ADD_PROJECT_VALUE
+      ? gt`Add project`
+      : (projectEntryByKey.get(key)?.group.displayName ?? key);
+  const selectedKey =
+    activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
+  const initialSelectedIndex =
+    hasPopupContent && selectedKey !== null ? orderedKeys.indexOf(selectedKey) : -1;
+  const pinShortcutLabel = hasPopupContent
+    ? shortcutLabelForCommand(keybindings, "thread.pin")
+    : null;
+
+  const commitSelection = (key: string) => {
+    setPickerOpen(false);
+    setPickerQuery("");
+    combobox.clearHighlight();
+    if (key === ADD_PROJECT_VALUE) {
+      onOpenAddProject();
+      return;
+    }
+    const entry = projectEntryByKey.get(key);
+    if (!entry || key === activeProjectKey) {
+      return;
+    }
+    onSelectProject(entry.targetProject);
+  };
+
+  const listExtraData = {
+    showProjectEnvironments,
+    primaryEnvironmentId,
+    environmentMachineById,
+    pinShortcutLabel,
+    pickableGroups,
+  };
+
+  return (
+    <Combobox
+      items={orderedKeys}
+      filteredItems={filteredKeys}
+      autoHighlight
+      virtualized
+      itemToStringLabel={labelForKey}
+      open={pickerOpen}
+      onItemHighlighted={(key, eventDetails) => {
+        combobox.onItemHighlighted(pickerOpen, key, eventDetails);
+      }}
+      onOpenChange={(open) => {
+        setPickerOpen(open);
+        if (open) setPopupMounted(true);
+        setPickerQuery("");
+        if (!open) combobox.clearHighlight();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setPopupMounted(false);
+      }}
+      value={selectedKey}
+      onValueChange={(key) => {
+        if (!key) return;
+        commitSelection(key);
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ComboboxTrigger
+              render={
+                breadcrumb ? (
+                  <button type="button" className={breadcrumbTriggerClassName} />
+                ) : (
+                  <InlineButton tone="picker" />
+                )
+              }
+              // A combobox is named only by attributes, never by the project name inside it.
+              aria-label={triggerLabel}
+              data-draft-project-trigger={breadcrumb ? undefined : ""}
+              className={
+                breadcrumb
+                  ? undefined
+                  : "group/underline pointer-events-auto min-w-0 max-w-full align-baseline"
+              }
+            />
+          }
+        >
+          {breadcrumb ?? (
+            <span className="relative block min-w-0">
+              <DraftProjectName value={triggerLabel} singleLine />
+              {faviconTarget ? (
+                <FaviconSketchUnderline target={faviconTarget} className={underlineClassName} />
+              ) : (
+                <DraftSketchUnderline className={underlineClassName} />
+              )}
+            </span>
+          )}
+        </TooltipTrigger>
+        {resolvedProjectTitle && !isScratchDraft ? (
+          <TooltipPopup
+            side={breadcrumb ? "bottom" : "top"}
+            dir={textDirection(resolvedProjectTitle)}
+          >
+            {resolvedProjectTitle}
+          </TooltipPopup>
+        ) : null}
+      </Tooltip>
+      <ComboboxPopup
+        align={breadcrumb ? "start" : "center"}
+        className="w-72 overflow-hidden"
+        render={<TooltipScrollDismissArea holdPositionOnExit />}
+      >
+        <ComboboxSearchInput
+          aria-label={gt`Search projects`}
+          placeholder={gt`Search projects...`}
+          value={pickerQuery}
+          onChange={(event) => setPickerQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            const highlighted = combobox.getHighlightedKey();
+            const group = highlighted ? projectEntryByKey.get(highlighted)?.group : undefined;
+            if (group && canPinProjectGroup(group) && isProjectPinShortcut(event, keybindings)) {
+              event.preventDefault();
+              event.stopPropagation();
+              toggleProjectGroupPin(group);
+            }
+          }}
+        />
+        <ComboboxEmpty>
+          <T>No matching projects.</T>
+        </ComboboxEmpty>
+        <VirtualizedComboboxList
+          items={filteredKeys}
+          controller={combobox}
+          extraData={listExtraData}
+          initialSelectedIndex={initialSelectedIndex}
+          searchQuery={pickerQuery}
+          renderItem={(key, index) => {
+            const label = labelForKey(key);
+            const entry = projectEntryByKey.get(key);
+            return (
+              <ComboboxItem
+                key={key}
+                index={index}
+                aria-posinset={index + 1}
+                aria-setsize={filteredKeys.length}
+                hideIndicator
+                value={key}
+              >
+                {key === ADD_PROJECT_VALUE ? (
+                  <FolderPlusIcon className="size-4 shrink-0" />
+                ) : entry ? (
+                  <ProjectFavicon
+                    project={entry.group}
+                    fallbackProjects={groupIconFallbacks(entry.group.memberProjects, entry.group)}
+                    className="size-4 shrink-0"
+                    defer
+                  />
+                ) : null}
+                <SharedTooltipTrigger
+                  render={<span className="min-w-0 flex-1 text-sm" />}
+                  label={label}
+                >
+                  <DraftProjectName value={label} />
+                </SharedTooltipTrigger>
+                {entry && canPinProjectGroup(entry.group) ? (
+                  <ProjectPinButton
+                    name={entry.group.displayName}
+                    pinned={entry.group.pinned}
+                    shortcutLabel={pinShortcutLabel}
+                    onToggle={() => toggleProjectGroupPin(entry.group)}
+                  />
+                ) : null}
+                {entry && showProjectEnvironments ? (
+                  <ProjectEnvironmentBadge
+                    group={entry.group}
+                    primaryEnvironmentId={primaryEnvironmentId}
+                    machineByEnvironmentId={environmentMachineById}
+                  />
+                ) : null}
+              </ComboboxItem>
+            );
+          }}
+        />
+      </ComboboxPopup>
+    </Combobox>
+  );
+}

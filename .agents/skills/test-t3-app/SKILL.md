@@ -21,7 +21,9 @@ Stop the `vp run dev` process you started in this worktree before starting
 `vp run dev:desktop`. Both start Vite for the same project, so the second runner
 fails even on a different port.
 
-Test with meaningful project and thread data. Read
+Test with meaningful project and thread data. For project-picker tests, create
+fixture folders in a temporary directory outside the checkout so Git discovery
+does not group them under the checkout's repository. Read
 [references/sqlite-fixtures.md](references/sqlite-fixtures.md) only when
 inspecting or seeding SQLite. Stop the test server before direct fixture writes.
 
