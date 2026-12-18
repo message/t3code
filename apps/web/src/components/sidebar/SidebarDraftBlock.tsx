@@ -29,7 +29,7 @@ import {
   type DraftSessionState,
 } from "../../composerDraftStore";
 import { JUMP_HINT_SLOT_CLASS_NAME, JumpHintBadge, RelativeTimeLabel } from "./SidebarThreadRow";
-import { SidebarGroupHeader } from "./SidebarListMarkers";
+import { SidebarSectionToggle } from "./SidebarListMarkers";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const EMPTY_COMPOSER_PARTS = {
@@ -357,10 +357,10 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   return (
     <>
       <li data-testid="sidebar-drafts-header" data-sidebar-card="head" className="mx-0.5 list-none">
-        <SidebarGroupHeader
-          rowId="group:drafts"
+        <SidebarSectionToggle
+          section="drafts"
           label={gt({ context: "sidebar section" })`Drafts`}
-          icon={<FileTextIcon aria-hidden className="size-3.5 shrink-0" />}
+          icon={FileTextIcon}
           count={props.draftCount}
           expanded={props.expanded}
           onToggle={props.onToggleExpanded}

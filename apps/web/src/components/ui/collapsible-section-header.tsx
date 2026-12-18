@@ -20,7 +20,7 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded: boolean;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  variant?: "default" | "panel" | "sidebar";
   accessory?: ReactNode;
   icon?: ReactNode;
 }) {
@@ -30,13 +30,19 @@ export function CollapsibleSectionHeader({
       type="button"
       aria-expanded={expanded}
       className={cn(
-        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        variant === "sidebar" ? "min-h-8 py-1" : "h-8",
         variant === "panel" ? "ps-2 pe-2.5" : "px-2",
         tones[tone].label,
       )}
     >
       {icon}
-      <span className="min-w-0 truncate">{children}</span>
+      <span
+        data-sidebar-section-title={variant === "sidebar" ? "" : undefined}
+        className="min-w-0 truncate"
+      >
+        {children}
+      </span>
       <span
         aria-hidden
         // A header with a trailing count drops its rule so it doesn't read as a leader, except

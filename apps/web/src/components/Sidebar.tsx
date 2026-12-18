@@ -4211,9 +4211,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 // Boring mode has folder headers instead.
                                 from === null && workingShelfEnabled && activeThreads.length > 0
                                   ? {
-                                      rowId: "group:inbox",
+                                      section: "inbox",
                                       label: gt({ context: "sidebar section" })`Inbox`,
-                                      icon: <InboxIcon aria-hidden className="size-3.5 shrink-0" />,
+                                      icon: InboxIcon,
                                       count: activeThreads.length,
                                       expanded: inboxExpanded,
                                       onToggle: toggleInbox,
@@ -4239,7 +4239,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="working-header"
                               className="mt-auto"
                               label={gt({ context: "sidebar section" })`Working`}
-                              icon={<ActivityIcon aria-hidden className="size-3.5 shrink-0" />}
+                              icon={ActivityIcon}
                               count={workingThreads.length}
                               shimmer={workingThreads.length > 0}
                               toggle={{
@@ -4256,7 +4256,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
                               label={gt({ context: "sidebar section" })`Snoozed`}
-                              icon={<AlarmClockIcon aria-hidden className="size-3.5 shrink-0" />}
+                              icon={AlarmClockIcon}
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
@@ -4274,7 +4274,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
-                              icon={<CircleCheckIcon aria-hidden className="size-3.5 shrink-0" />}
+                              icon={CircleCheckIcon}
                               count={settledCount}
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{

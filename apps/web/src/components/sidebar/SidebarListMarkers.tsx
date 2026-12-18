@@ -1,6 +1,7 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
@@ -50,35 +51,41 @@ function SortableSidebarMarker(props: {
   );
 }
 
-export type SidebarGroupHeading = {
-  /** The header's keyboard-navigation row id (`data-sidebar-row`). */
-  rowId: string;
-  label: string;
-  icon: ReactNode;
+type SidebarSectionToggleProps = {
+  section: "drafts" | "inbox" | "working" | "snoozed" | "settled";
+  label: ReactNode;
+  icon: LucideIcon;
   count: number;
   expanded: boolean;
   onToggle: () => void;
+  isDropTarget?: boolean | undefined;
+  "data-testid"?: string;
 };
 
-function SectionCount(props: { count: number }) {
-  return (
-    <span className="rounded-full bg-sidebar-count-badge px-1.5 text-3xs/4 font-semibold tabular-nums">
-      {props.count}
-    </span>
-  );
-}
+type SidebarGroupHeading = Omit<SidebarSectionToggleProps, "section"> & {
+  section: "drafts" | "inbox";
+};
 
-/** Inbox and Drafts headers: the shelf headers' look and toggle, outside the shelf markers. */
-export function SidebarGroupHeader(props: SidebarGroupHeading & { "data-testid"?: string }) {
+export function SidebarSectionToggle({ icon: Icon, section, ...props }: SidebarSectionToggleProps) {
+  const rowGroup = section === "drafts" || section === "inbox" ? "group" : "shelf";
   return (
     <CollapsibleSectionHeader
       onClick={props.onToggle}
       expanded={props.expanded}
-      tone="strong"
-      icon={props.icon}
-      data-sidebar-row={props.rowId}
+      tone={props.isDropTarget ? "accent" : "strong"}
+      variant="sidebar"
+      icon={<Icon aria-hidden data-sidebar-section-icon="" className="size-3.5 shrink-0" />}
+      data-sidebar-row={`${rowGroup}:${section}`}
+      data-sidebar-section-header={section}
       data-testid={props["data-testid"]}
-      accessory={<SectionCount count={props.count} />}
+      accessory={
+        <span
+          data-sidebar-section-badge=""
+          className="shrink-0 rounded-full bg-sidebar-count-badge px-1.5 text-3xs/[1.6] font-semibold tabular-nums"
+        >
+          {props.count}
+        </span>
+      }
     >
       {props.label}
     </CollapsibleSectionHeader>
@@ -99,14 +106,14 @@ export function SidebarSectionPlaceholder(props: {
       data-testid={`sidebar-${props.marker}`}
       // The headless settled marker sits between its header and first row, so it continues the section.
       card={props.heading ? "head" : props.marker === "settled-placeholder" ? "row" : undefined}
-      className={cn("relative mx-0.5", props.heading ? "h-8" : "-mb-px h-0")}
+      className={cn("relative mx-0.5", !props.heading && "-mb-px h-0")}
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
         props.marker === "settled-placeholder" && props.showHint && props.isDropTarget
       }
     >
       {props.heading ? (
-        <SidebarGroupHeader {...props.heading} data-testid="sidebar-inbox-toggle" />
+        <SidebarSectionToggle {...props.heading} data-testid="sidebar-inbox-toggle" />
       ) : null}
       {props.showHint ? (
         <div
@@ -160,7 +167,7 @@ export function SidebarDragBoundary(props: {
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
-  icon: ReactNode;
+  icon: LucideIcon;
   /** A trailing count. */
   count: number;
   /** Runs the chat's activity shimmer over the label. */
@@ -180,29 +187,29 @@ export function SidebarSectionHeader(props: {
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       card="head"
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn("relative mx-0.5", props.className)}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : "strong"}
+      <SidebarSectionToggle
+        section={shelf}
+        {...props.toggle}
         icon={props.icon}
+        count={props.count}
+        isDropTarget={props.isDropTarget}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<SectionCount count={props.count} />}
-      >
-        {props.shimmer ? (
-          <span
-            ref={observeVisibleAnimation}
-            className="relative block truncate text-sidebar-muted-foreground"
-          >
-            {props.label}
-            <ActivityShimmerOverlay>{props.label}</ActivityShimmerOverlay>
-          </span>
-        ) : (
-          props.label
-        )}
-      </CollapsibleSectionHeader>
+        label={
+          props.shimmer ? (
+            <span
+              ref={observeVisibleAnimation}
+              className="relative block truncate text-sidebar-muted-foreground"
+            >
+              {props.label}
+              <ActivityShimmerOverlay>{props.label}</ActivityShimmerOverlay>
+            </span>
+          ) : (
+            props.label
+          )
+        }
+      />
     </SortableSidebarMarker>
   );
 }
