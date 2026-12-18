@@ -308,6 +308,7 @@ import {
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
   SidebarDragBoundary,
+  createStickySidebarHeaders,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
@@ -1965,7 +1966,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attachTreeRef = (node: HTMLUListElement) => {
     const detachMotion = attachListMotionRef(node);
     const detachTree = attachSidebarTree(node);
+    const detachStickyHeaders = createStickySidebarHeaders(node);
     return () => {
+      detachStickyHeaders();
       detachTree?.();
       detachMotion();
     };
@@ -3651,6 +3654,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}
+        stickyHeaders={!isSearchingThreads}
         className={cn(
           "min-h-full",
           // dnd-kit scrolls by the labels that open above the lifted row; a short list must have that room.
@@ -4033,6 +4037,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         projectIconFallbacksByKey={projectIconFallbacksByKey}
                         projectDisplayNameByKey={projectDisplayNameByKey}
                         routeDraftId={routeDraftIdForRows}
+                        sticky={from === null}
                         onNavigateToDraft={navigateToDraft}
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
@@ -4247,6 +4252,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="working-shelf-header"
                               marker="working-header"
                               className="mt-auto"
+                              sticky={from === null}
                               label={gt({ context: "sidebar section" })`Working`}
                               icon={ActivityIcon}
                               count={workingThreads.length}
@@ -4264,6 +4270,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
                               className={cn(workingThreads.length === 0 && "mt-auto")}
+                              sticky={from === null}
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               icon={AlarmClockIcon}
                               count={snoozedThreads.length}
@@ -4282,6 +4289,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               className={cn(
                                 workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
                               )}
+                              sticky={from === null}
                               label={gt({ context: "sidebar section" })`Settled`}
                               icon={CircleCheckIcon}
                               count={settledCount}

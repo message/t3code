@@ -29,7 +29,10 @@ import {
   type DraftSessionState,
 } from "../../composerDraftStore";
 import { JUMP_HINT_SLOT_CLASS_NAME, JumpHintBadge, RelativeTimeLabel } from "./SidebarThreadRow";
-import { SidebarSectionToggle } from "./SidebarListMarkers";
+import {
+  SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME,
+  SidebarSectionToggle,
+} from "./SidebarListMarkers";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const EMPTY_COMPOSER_PARTS = {
@@ -176,7 +179,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     onDiscard(draftId);
   };
   return (
-    <li data-sidebar-card="row" className="list-none py-0.5">
+    <li data-sidebar-card="row" className="isolate list-none py-0.5">
       <div
         role="button"
         tabIndex={0}
@@ -322,6 +325,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectIconFallbacksByKey?: ReadonlyMap<string, ReadonlyArray<EnvironmentProject>>;
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
+  sticky?: boolean | undefined;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
@@ -356,7 +360,15 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   }
   return (
     <>
-      <li data-testid="sidebar-drafts-header" data-sidebar-card="head" className="mx-0.5 list-none">
+      <li
+        data-testid="sidebar-drafts-header"
+        data-sidebar-card="head"
+        data-sidebar-sticky-header={props.sticky ? "" : undefined}
+        className={cn(
+          "list-none",
+          props.sticky ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "mx-0.5",
+        )}
+      >
         <SidebarSectionToggle
           section="drafts"
           label={gt({ context: "sidebar section" })`Drafts`}
