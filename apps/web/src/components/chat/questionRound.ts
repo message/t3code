@@ -54,7 +54,8 @@ function readHeading(start: RegExpExecArray, text: string) {
     .replaceAll("`", "")
     .replace(/[:\s]+$/, "")
     .trim();
-  return clean ? { label, title: clean, index: start.index, end } : null;
+  const explicit = Boolean(hash || mark || (open && close));
+  return clean ? { label, title: clean, index: start.index, end, explicit } : null;
 }
 const RECOMMENDATION_MARKER = /^➡️?/m;
 const SEPARATOR = /^---\s*$/m;
@@ -186,10 +187,14 @@ export function parseQuestionRound(text: string): ReadonlyArray<RoundQuestion> |
     (start) => readHeading(start, text) ?? [],
   );
   const questions: RoundQuestion[] = [];
-  for (const [index, { label, title, end }] of headings.entries()) {
+  for (const [index, { label, title, end, explicit }] of headings.entries()) {
     const content = text.slice(end, headings[index + 1]?.index);
     const marker = RECOMMENDATION_MARKER.exec(content);
-    if (!marker) return null;
+    if (!marker) {
+      // Bold references to earlier questions can look like headings in the introduction.
+      if (!explicit && questions.length === 0) continue;
+      return null;
+    }
     // A separator ends the recommendation: prose may follow the last question.
     const recommendation = content
       .slice(marker.index + marker[0].length)

@@ -4,6 +4,10 @@ import { formatRoundAnswers, parseQuestionRound } from "./questionRound";
 
 const ROUND = `Here is what I found.
 
+**Q7 is settled.** The server handles it.
+
+**Q10: How this works.** The client reads the result.
+
 ❓ **Q1** - **Where does \`it\` live?**: Pick one:
 
 1. Server
@@ -104,8 +108,15 @@ it.each([
 });
 
 it("shows no round rather than one with a question missing", () => {
+  const incomplete = ROUND.replace("➡️ Yes.", "Yes.");
   expect(parseQuestionRound("Plain reply.")).toBeNull();
-  expect(parseQuestionRound(ROUND.replace("➡️ Yes.", "Yes."))).toBeNull();
+  expect(parseQuestionRound(incomplete)).toBeNull();
+  expect(
+    parseQuestionRound(incomplete.replace("❓ **Q2** - **Scope**:", "**Q2 — Scope**:")),
+  ).toBeNull();
+  expect(
+    parseQuestionRound(ROUND.replace("❓ **Q1**", "**Q1**").replace("➡️ Client.", "Client.")),
+  ).toBeNull();
 });
 
 it("never reports an unanswered question as agreement", () => {
@@ -139,6 +150,7 @@ it("reads the heading shapes agents drift into, but not prose that names a quest
   expect(titles("❓ **Q1 — Scope of `web`?**")).toEqual([["Q1", "Scope of web?", "Body?"]]);
   expect(titles("❓ **Q1**: Scope:")).toEqual([["Q1", "Scope", "Body?"]]);
   expect(titles("### Q1. **Scope**")).toEqual([["Q1", "Scope", "Body?"]]);
+  expect(titles("**Q1 — Scope**")).toEqual([["Q1", "Scope", "Body?"]]);
   expect(titles("Q1 - Scope:")).toBeUndefined();
 });
 
