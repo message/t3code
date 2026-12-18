@@ -5,6 +5,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 const native = vi.hoisted(() => ({
   setBadgeCount: vi.fn(),
+  setDockBadge: vi.fn(),
   setOverlayIcon: vi.fn(),
   isDestroyed: vi.fn(() => false),
   getFocusedWindow: vi.fn(() => null as object | null),
@@ -15,6 +16,7 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock("electron", () => ({
   app: {
+    dock: { setBadge: native.setDockBadge },
     setBadgeCount: native.setBadgeCount,
     on: (event: string, listener: () => void) => native.listeners.set(event, listener),
     removeListener: (event: string) => native.listeners.delete(event),
@@ -42,7 +44,7 @@ beforeEach(() => {
   native.listeners.clear();
 });
 
-it.effect("validates IPC and clears on native focus, quit, and disposal", () =>
+it.effect("validates IPC and keeps the Inbox badge on the Dock while focused", () =>
   Effect.gen(function* () {
     const handlers = new Map<string, DesktopIpc.DesktopIpcHandleListener>();
     yield* Effect.scoped(
@@ -71,13 +73,22 @@ it.effect("validates IPC and clears on native focus, quit, and disposal", () =>
         expect(native.webContents.send).toHaveBeenCalledTimes(2);
         yield* Effect.promise(() => Promise.resolve(handler(event, { count: 0, image: null })));
         expect(native.webContents.send).toHaveBeenCalledTimes(2);
+        const inbox = { kind: "inbox", count: 12, image: null };
+        yield* Effect.promise(() => Promise.resolve(handler(event, inbox)));
+        native.listeners.get("browser-window-focus")!();
+        expect(native.setDockBadge).toHaveBeenCalledExactlyOnceWith("12");
+        yield* Effect.promise(() => Promise.resolve(handler(event, { ...inbox, count: 0 })));
+        expect(native.setDockBadge).toHaveBeenLastCalledWith("");
+        yield* Effect.promise(() => Promise.resolve(handler(event, inbox)));
+        native.listeners.get("window-all-closed")!();
+        expect(native.setDockBadge).toHaveBeenLastCalledWith("");
         native.getFocusedWindow.mockReturnValue(null);
         yield* Effect.promise(() => Promise.resolve(handler(event, badge)));
         native.listeners.get("before-quit")!();
         expect(native.setBadgeCount).toHaveBeenLastCalledWith(0);
       }),
     ).pipe(
-      Effect.provideService(HostProcess.Platform, "linux"),
+      Effect.provideService(HostProcess.Platform, "darwin"),
       Effect.provide([
         ElectronApp.layer,
         DesktopIpc.layerTest({

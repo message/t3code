@@ -108,6 +108,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../env";
+import { setInboxBadge } from "../threadNotifications";
 import { groupIconColor } from "../projectIconColors";
 import {
   resolveShortcutCommand,
@@ -1021,6 +1022,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const inboxIconBadgeEnabled = useClientSettings((s) => s.inboxIconBadgeEnabled);
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
@@ -1461,6 +1463,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+
+  const inboxCount = activeThreads.length;
+  const inboxBadgeCount = inboxIconBadgeEnabled ? inboxCount : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the sidebar count to the desktop shell
+  useEffect(() => setInboxBadge(inboxBadgeCount), [inboxBadgeCount]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the desktop badge when the sidebar is removed
+  useEffect(() => () => setInboxBadge(0), []);
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
@@ -4214,7 +4223,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                       section: "inbox",
                                       label: gt({ context: "sidebar section" })`Inbox`,
                                       icon: InboxIcon,
-                                      count: activeThreads.length,
+                                      count: inboxCount,
                                       expanded: inboxExpanded,
                                       onToggle: toggleInbox,
                                     }

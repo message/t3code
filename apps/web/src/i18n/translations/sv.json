@@ -1,4 +1,7 @@
 {
+  "9b1b8731c176c82e": "Inkorgsräknare på appikonen",
+  "84308db35059fc95": "Visar antalet objekt i inkorgen på appikonen i Dock eller aktivitetsfältet.",
+  "62ac5ed8bec14779": "dock aktivitetsfält ikon räknare",
   "31d71c5307011ddf": ["Rad ", ["number"]],
   "3ffb44e31ade0d2e": "Lägg till rad",
   "1be067aec415a420": ["Ta bort ”", ["row"], "”"],

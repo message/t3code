@@ -21,6 +21,12 @@ Stop the `vp run dev` process you started in this worktree before starting
 `vp run dev:desktop`. Both start Vite for the same project, so the second runner
 fails even on a different port.
 
+When a native IPC check needs the Electron renderer, start `vp run dev:desktop`
+with `T3CODE_DESKTOP_REMOTE_DEBUGGING_PORT` set to a free port, then attach as
+in [the desktop smoke check](../../../scripts/smoke-desktop-app.ts). Use hash
+routes such as `/#/settings/general` in Electron and path routes such as
+`/settings/general` in the web client.
+
 Test with meaningful project and thread data. For project-picker tests, create
 fixture folders in a temporary directory outside the checkout so Git discovery
 does not group them under the checkout's repository. Read

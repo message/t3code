@@ -1,4 +1,7 @@
 {
+  "9b1b8731c176c82e": "Contador de la bandeja de entrada",
+  "84308db35059fc95": "Muestra el número de elementos de la bandeja de entrada en el icono de la aplicación en el Dock o la barra de tareas.",
+  "62ac5ed8bec14779": "dock barra de tareas icono contador",
   "31d71c5307011ddf": ["Fila ", ["number"]],
   "3ffb44e31ade0d2e": "Añadir fila",
   "1be067aec415a420": ["Eliminar «", ["row"], "»"],
