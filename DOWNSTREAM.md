@@ -12,7 +12,7 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 - **What:** An agent's numbered questions (`❓ **Q1** - **Title**: …`) render as a card with Accept, Edit and Skip per question; older rounds stay answerable, the answers land in the composer, and a progress strip above the composer tracks the latest round.
 - **Status:** ours only
 - **Commits:** `382a723708` (#4), `0c9643fa09` (#21), `c08cb8f6be` (#28)
-- **Files:** `apps/web/src/components/ChatView.tsx`, `apps/web/src/components/chat/ChatComposer.tsx`, `apps/web/src/components/chat/MessagesTimeline.tsx`, `apps/web/src/components/chat/QuestionRoundAnswer.tsx`, `apps/web/src/components/chat/QuestionRoundBody.tsx`, `apps/web/src/components/chat/QuestionRoundParts.tsx`, `apps/web/src/components/chat/TimelineAssistantRows.tsx`, `apps/web/src/components/chat/questionRound.ts`, `apps/web/src/components/chat/questionRound.test.ts`, `apps/web/src/components/chat/questionRoundStore.ts`, `apps/web/src/components/chat/timelineRowContext.ts`, `docs/user/composer.md`
+- **Files:** `apps/web/src/components/ChatView.tsx`, `apps/web/src/components/chat/ChatComposer.tsx`, `apps/web/src/components/chat/MessagesTimeline.tsx`, `apps/web/src/components/chat/QuestionRoundAnswer.tsx`, `apps/web/src/components/chat/QuestionRoundBody.tsx`, `apps/web/src/components/chat/QuestionRoundParts.tsx`, `apps/web/src/components/chat/TimelineAssistantRows.tsx`, `apps/web/src/components/chat/questionRound.ts`, `apps/web/src/components/chat/questionRound.test.ts`, `apps/web/src/components/chat/questionRoundStore.ts`, `apps/web/src/components/chat/timelineRowContext.ts`, `docs/user/composer.md`, `apps/web/src/index.css`
 - **Last decision:** none yet
 
 ## Voice input in the composer
@@ -28,7 +28,7 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 - **What:** Themes get their own roles for chat tables, quotes and code, inline code fill and text, file links, the settings nav and its icons; the VS Code theme import maps them.
 - **Status:** ours only
 - **Commits:** `a0a28ee372` (#5), `10f098ca91` (#14), `c3fc505a6b` (#15), `55c10c1527` (#16)
-- **Files:** `apps/web/src/index.css`, `apps/web/src/themePalette.ts`, `apps/web/src/themePalette.test.ts`, `apps/web/src/vscodeThemeImport.ts`, `packages/shared/src/themePalettes.ts`, `apps/web/src/components/settings/ThemeEditorPanel.tsx`, `apps/web/src/components/settings/SettingsSidebarNav.tsx`, `apps/web/src/components/ui/sidebar.tsx`, `apps/web/src/lib/contextChipAccents.ts`, `docs/internals/14_i18n.md`
+- **Files:** `apps/web/src/index.css`, `apps/web/src/themePalette.ts`, `apps/web/src/themePalette.test.ts`, `apps/web/src/vscodeThemeImport.ts`, `packages/shared/src/themePalettes.ts`, `apps/web/src/components/settings/ThemeEditorPanel.tsx`, `apps/web/src/components/settings/SettingsSidebarNav.tsx`, `apps/web/src/components/ui/sidebar.tsx`, `apps/web/src/lib/contextChipAccents.ts`, `docs/internals/14_i18n.md`, `AGENTS.md`, `apps/web/src/bareFileNameLookup.ts`, `apps/web/src/components/ChatMarkdown.tsx`, `apps/web/src/components/ContextChip.tsx`, `apps/web/src/components/chat/MarkdownFileLink.tsx`, `docs/internals/15_testing.md`
 - **Last decision:** none yet
 
 ## Theme editor tools
@@ -52,7 +52,7 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 - **What:** File names written bare in chat (`AGENTS.md`) link to the file when the workspace has it, and the chip shows the real path.
 - **Status:** ours only
 - **Commits:** `039f2c427a` (#12), `c3fc505a6b` (#15)
-- **Files:** `apps/web/src/bareFileNameLookup.ts`, `apps/web/src/components/ChatMarkdown.tsx`, `apps/web/src/components/ContextChip.tsx`, `apps/web/src/components/chat/MarkdownFileLink.tsx`, `packages/shared/src/markdownLinks.ts`, `packages/shared/src/markdownLinks.test.ts`
+- **Files:** `apps/web/src/bareFileNameLookup.ts`, `apps/web/src/components/ChatMarkdown.tsx`, `apps/web/src/components/ContextChip.tsx`, `apps/web/src/components/chat/MarkdownFileLink.tsx`, `packages/shared/src/markdownLinks.ts`, `packages/shared/src/markdownLinks.test.ts`, `apps/web/src/components/settings/ThemeEditorPanel.tsx`, `apps/web/src/lib/contextChipAccents.ts`, `apps/web/src/themePalette.test.ts`, `apps/web/src/themePalette.ts`, `apps/web/src/vscodeThemeImport.ts`, `docs/internals/14_i18n.md`, `docs/internals/15_testing.md`, `packages/shared/src/themePalettes.ts`
 - **Last decision:** none yet
 
 ## Sidebar section headers
@@ -60,7 +60,7 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 - **What:** Sidebar sections have inline rule headers with theme roles, and the Working header shimmers (on a grey label) while it holds threads.
 - **Status:** ours only
 - **Commits:** `f50a20954f` (#19), `f38a84d404`, `dfdfa3b8ab`
-- **Files:** `apps/web/src/components/Sidebar.tsx`, `apps/web/src/components/sidebar/SidebarListMarkers.tsx`, `apps/web/src/components/sidebar/SidebarDraftBlock.tsx`, `apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx`, `apps/web/src/components/sidebar/SidebarThreadGroup.tsx`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/ui/collapsible-section-header.tsx`, `apps/web/src/components/settings/ThemeEditorPanel.tsx`
+- **Files:** `apps/web/src/components/Sidebar.tsx`, `apps/web/src/components/sidebar/SidebarListMarkers.tsx`, `apps/web/src/components/sidebar/SidebarDraftBlock.tsx`, `apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx`, `apps/web/src/components/sidebar/SidebarThreadGroup.tsx`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/ui/collapsible-section-header.tsx`, `apps/web/src/components/settings/ThemeEditorPanel.tsx`, `apps/web/src/index.css`, `apps/web/src/themePalette.ts`, `apps/web/src/vscodeThemeImport.ts`, `packages/shared/src/themePalettes.ts`
 - **Last decision:** none yet
 
 ## Configurable thread rows
@@ -68,7 +68,7 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 - **What:** The user chooses what sidebar thread rows show, on web and both mobile clients, including an icon for a running server.
 - **Status:** ours only
 - **Commits:** `c0d6a8647a` (#20), `dd8414d728` (#25)
-- **Files:** `apps/web/src/components/settings/SidebarRowLayoutRow.tsx`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/Sidebar.browser.test.tsx`, `apps/mobile/src/features/settings/SettingsThreadRowsRouteScreen.tsx`, `apps/mobile/src/features/settings/ThreadRowLayoutLanes.tsx`, `apps/mobile/src/features/threads/thread-list-items.tsx`, `apps/mobile-nitro/src/features/home/ThreadListRow.tsx`, `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx`, `apps/mobile-nitro/src/features/settings/ThreadRowsScreen.tsx`, `packages/client-runtime/src/threadRowLayout.ts`, `packages/client-runtime/src/threadRowLayout.test.ts`, `packages/contracts/src/settings.ts`, `packages/shared/src/sidebarRowLayout.ts`, `packages/shared/src/sidebarRowLayout.test.ts`, `docs/user/thread-sidebar.md`, `apps/mobile-nitro/src/features/home/HomeScreen.tsx`, `apps/mobile/src/features/threads/thread-row-layout.ts`
+- **Files:** `apps/web/src/components/settings/SidebarRowLayoutRow.tsx`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/Sidebar.browser.test.tsx`, `apps/mobile/src/features/settings/SettingsThreadRowsRouteScreen.tsx`, `apps/mobile/src/features/settings/ThreadRowLayoutLanes.tsx`, `apps/mobile/src/features/threads/thread-list-items.tsx`, `apps/mobile-nitro/src/features/home/ThreadListRow.tsx`, `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx`, `apps/mobile-nitro/src/features/settings/ThreadRowsScreen.tsx`, `packages/client-runtime/src/threadRowLayout.ts`, `packages/client-runtime/src/threadRowLayout.test.ts`, `packages/contracts/src/settings.ts`, `packages/shared/src/sidebarRowLayout.ts`, `packages/shared/src/sidebarRowLayout.test.ts`, `docs/user/thread-sidebar.md`, `apps/mobile-nitro/src/features/home/HomeScreen.tsx`, `apps/mobile/src/features/threads/thread-row-layout.ts`, `docs/internals/15_testing.md`
 - **Last decision:** none yet
 
 ## New-thread headline underline
@@ -123,8 +123,8 @@ Status is one of: `ours only`, `partly upstream` (upstream shipped part of it),
 
 - **What:** Agents open PRs against the fork; `@pnpm/exe` is locked as the package manager dependency; the sync skills and this file.
 - **Status:** ours only
-- **Commits:** `a7f970378e`, `fe304be08f`
-- **Files:** `AGENTS.md`, `DOWNSTREAM.md`, `.agents/skills/sync-upstream/SKILL.md`, `.agents/skills/downstream-changes/SKILL.md`
+- **Commits:** `a7f970378e`, `fe304be08f`, `d13a8e186e` (#29)
+- **Files:** `AGENTS.md`, `DOWNSTREAM.md`, `.agents/skills/sync-upstream/SKILL.md`, `.agents/skills/downstream-changes/SKILL.md`, `.agents/skills/sync-upstream/scripts/changelog-data.mjs`
 - **Last decision:** none yet
 
 ## Retired
