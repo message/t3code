@@ -60,10 +60,10 @@ function readHeading(start: RegExpExecArray, text: string) {
 const RECOMMENDATION_MARKER = /^➡️?/m;
 const SEPARATOR = /^---\s*$/m;
 
-const OPTION = /^(\s*)(?:[-*+]\s+)?(?:\((\d+|\p{L})\)|(\d+|\p{L})[.)])\s+(.+)$/u;
+const OPTION = /^(\s*)(?:[-*+]\s+)?(\*\*)?(?:\((\d+|\p{L})\)|(\d+|\p{L})[.)])(\*\*)?\s+(.+)$/u;
 /** "Option 2.", "(c): …", "Take (a), …": the recommendation opens by naming one option. */
 const NAMED_OPTION =
-  /^\**(?:\p{L}+\s+){0,3}\**\(?(\d+|\p{L})\)?\**(?=\s*(?:[.,:;—–-]|$))\s*(?:[.,:;—–-]\**)?\s*/u;
+  /^\**(?:\p{L}+\s+){0,3}\**\(?(\d+|\p{L})\)?\**(?=\s*(?:[.,:;—–-]|$)|\s+\()\s*(?:[.,:;—–-]\**)?\s*/u;
 
 const NAMED = String.raw`\**\(?(?:\d+|\p{L})\)?\**(?![\p{Script=Latin}\p{Script=Cyrillic}\d])`;
 // Only words for "and": "1, or 3 if it fails" and "1, not 3" recommend one option.
@@ -125,13 +125,13 @@ function parseOptions(
   let indent: string | null = null;
   let inList = false;
   for (const line of body.split("\n")) {
-    const [, lineIndent = "", bracketed, plain, text = ""] = OPTION.exec(line) ?? [];
-    const marker = bracketed ?? plain;
+    const [, lineIndent = "", open, bracketed, plain, close, text = ""] = OPTION.exec(line) ?? [];
+    const marker = open || !close ? (bracketed ?? plain) : undefined;
     const last = options.at(-1);
     if (marker !== undefined && (indent ?? lineIndent) === lineIndent) {
       indent = lineIndent;
       inList = true;
-      options.push({ marker, text: text.trim() });
+      options.push({ marker, text: (open && !close ? open + text : text).trim() });
     } else if (inList && last && (line.trim() === "" || /^\s/.test(line))) {
       options[options.length - 1] = { ...last, text: `${last.text}\n${line}`.trimEnd() };
     } else {
