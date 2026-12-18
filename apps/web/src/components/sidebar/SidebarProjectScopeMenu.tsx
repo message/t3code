@@ -6,7 +6,7 @@ import type {
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, SettingsIcon } from "lucide-react";
+import { CheckIcon, FolderIcon, FolderPlusIcon, FunnelIcon, SettingsIcon } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -280,7 +280,7 @@ export function SidebarProjectScopeMenu({
             />
           </span>
         ) : (
-          <FolderIcon className="size-4" />
+          <FunnelIcon className="size-4" />
         )}
       </ComboboxTrigger>
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}

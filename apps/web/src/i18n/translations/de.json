@@ -23747,5 +23747,14 @@
   "14eafd2dfd8f3ebf": "Abdunkeln",
   "d90dcd518f53ed4b": "Einfärben",
   "b7316e14905ccd9a": "Posteingang",
-  "fabe33b2e2c27b73": "Entwürfe"
+  "fabe33b2e2c27b73": "Entwürfe",
+  "2677495a56fe2bd2": "Alles erledigt",
+  "d7eb1f4b15308474": [
+    {
+      "t": "InlineButton",
+      "i": 1,
+      "c": "Neuen Thread"
+    },
+    " starten"
+  ]
 }
