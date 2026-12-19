@@ -24026,5 +24026,10 @@
   "c9f9126ecf276b65": "Choisissez une image PNG, JPEG ou WebP de 50 Mo maximum.",
   "3f048e05994670b8": "Impossible de charger l’image d’en-tête de la barre latérale. Essayez une autre image.",
   "247268b9a94fcd32": "Importer une image",
-  "dd3925a905fcdafb": "Image d’en-tête de la barre latérale"
+  "dd3925a905fcdafb": "Image d’en-tête de la barre latérale",
+  "26441ae3ecf19eee": "Preparing archive…",
+  "7459bbb7b5bfcb25": ["Download all ", ["count"], " files"],
+  "d41df033eda4909f": ["Downloaded ", ["downloaded"], " of ", ["total"], " files"],
+  "4b3f033601b5aff4": "Some files could not be added to the archive.",
+  "2a77d31182c9756f": "Could not download files"
 }

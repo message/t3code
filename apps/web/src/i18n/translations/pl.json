@@ -25613,5 +25613,10 @@
   "c9f9126ecf276b65": "Wybierz obraz PNG, JPEG lub WebP o rozmiarze do 50 MB.",
   "3f048e05994670b8": "Nie udało się wczytać obrazu nagłówka paska bocznego. Wybierz inny obraz.",
   "247268b9a94fcd32": "Prześlij obraz",
-  "dd3925a905fcdafb": "Obraz nagłówka paska bocznego"
+  "dd3925a905fcdafb": "Obraz nagłówka paska bocznego",
+  "26441ae3ecf19eee": "Preparing archive…",
+  "7459bbb7b5bfcb25": ["Download all ", ["count"], " files"],
+  "d41df033eda4909f": ["Downloaded ", ["downloaded"], " of ", ["total"], " files"],
+  "4b3f033601b5aff4": "Some files could not be added to the archive.",
+  "2a77d31182c9756f": "Could not download files"
 }

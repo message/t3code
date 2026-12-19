@@ -23751,5 +23751,10 @@
   "c9f9126ecf276b65": "Välj en PNG-, JPEG- eller WebP-bild på högst 50 MB.",
   "3f048e05994670b8": "Det gick inte att läsa in bilden för sidofältets sidhuvud. Prova en annan bild.",
   "247268b9a94fcd32": "Ladda upp bild",
-  "dd3925a905fcdafb": "Bild i sidofältets sidhuvud"
+  "dd3925a905fcdafb": "Bild i sidofältets sidhuvud",
+  "26441ae3ecf19eee": "Preparing archive…",
+  "7459bbb7b5bfcb25": ["Download all ", ["count"], " files"],
+  "d41df033eda4909f": ["Downloaded ", ["downloaded"], " of ", ["total"], " files"],
+  "4b3f033601b5aff4": "Some files could not be added to the archive.",
+  "2a77d31182c9756f": "Could not download files"
 }

@@ -125,8 +125,17 @@ import {
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import { markdownImageGallery } from "./chat/markdownImageGallery";
 import { type MediaActionSource } from "./media/MediaActions";
+import { resolveAssetUrl } from "../assets/assetUrls";
+import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
+import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
+import { environmentQueryDataAtom } from "../state/query";
 import { useFileDownload } from "./files/useFileDownload";
-import { resolveProtocolRelativeMediaUrl } from "./media/mediaContent";
+import { readMediaBlob, resolveProtocolRelativeMediaUrl } from "./media/mediaContent";
+import {
+  canonicalTableFileKey,
+  downloadFilesAsZip,
+  extractTableDownloadableFiles,
+} from "./chat/markdownTableFiles";
 import {
   revealInFileExplorerLabelForKind,
   revealInFileExplorerLabelForOs,
@@ -1418,12 +1427,102 @@ function useChatMarkdownState(
     openExternalLink,
   };
 
+  const downloadTableFiles =
+    downloadFile && cwd && environmentId !== null
+      ? async (files: readonly MarkdownFileLinkMeta[]) => {
+          const progressToast = toastManager.add({
+            type: "loading",
+            title: gt`Preparing archive…`,
+          });
+          const fail = (cause: unknown) => {
+            reportMarkdownActionFailure({ operation: "download-table-files" }, cause);
+            toastManager.add({
+              id: progressToast,
+              type: "error",
+              title: gt`Could not download files`,
+              description: thrownErrorMessage(cause, messages) ?? gt`Please try again.`,
+            });
+          };
+          const httpBaseUrl = readPreparedConnection(environmentId)?.httpBaseUrl;
+          if (!httpBaseUrl) {
+            fail(new Error(gt`Reconnect to the environment and try again.`));
+            return;
+          }
+          try {
+            const resolved = await Promise.allSettled(
+              files.map((meta) =>
+                resolveMarkdownFileHostPath({
+                  meta,
+                  cwd,
+                  findWorkspaceMatch: () => findWorkspaceFileMatch(meta),
+                }).then(({ absolutePath }) => absolutePath),
+              ),
+            );
+            const uniquePaths: string[] = [];
+            const seenPaths = new Set<string>();
+            const resolveFailures: unknown[] = [];
+            for (const outcome of resolved) {
+              if (outcome.status === "rejected") {
+                resolveFailures.push(outcome.reason);
+                continue;
+              }
+              const key = canonicalTableFileKey(outcome.value);
+              if (!seenPaths.has(key)) {
+                seenPaths.add(key);
+                uniquePaths.push(outcome.value);
+              }
+            }
+            if (uniquePaths.length === 0) {
+              fail(resolveFailures[0] ?? new Error(gt`Please try again.`));
+              return;
+            }
+            const result = await downloadFilesAsZip({
+              paths: uniquePaths,
+              readBlob: async (absolutePath) => {
+                const urlResult = await createAssetUrl({
+                  environmentId,
+                  input: {
+                    resource: {
+                      _tag: "draft-workspace-file",
+                      cwd,
+                      path: absolutePath,
+                      disposition: "attachment",
+                    },
+                  },
+                });
+                if (urlResult._tag === "Failure") throw squashAtomCommandFailure(urlResult);
+                const url = resolveAssetUrl(httpBaseUrl, urlResult.value.relativeUrl);
+                if (!url) throw new Error(gt`The file could not be loaded. Try again.`);
+                return readMediaBlob(url);
+              },
+            });
+            const failedCount = result.failed.length + resolveFailures.length;
+            if (failedCount > 0) {
+              const firstFailure = result.failed[0]?.error ?? resolveFailures[0];
+              toastManager.add({
+                id: progressToast,
+                type: "warning",
+                title: gt`Downloaded ${{ downloaded: result.downloaded }} of ${{ total: uniquePaths.length + resolveFailures.length }} files`,
+                description:
+                  thrownErrorMessage(firstFailure, messages) ??
+                  gt`Some files could not be added to the archive.`,
+              });
+            } else {
+              toastManager.close(progressToast);
+            }
+          } catch (cause) {
+            fail(cause);
+          }
+        }
+      : null;
+
   const componentState = {
     agentDirectories,
     canOperateHost,
     canOperatePreview,
     cwd,
     diffThemeName,
+    downloadTableFiles,
     environmentId,
     expandMedia,
     fileLinkChip,
@@ -1435,6 +1534,7 @@ function useChatMarkdownState(
     headingLevelOffset,
     homeDirectory,
     imageBaseDir,
+    isMacOS,
     mediaSizes,
     workspaceMutationId,
     inlineCodeFileLinkMetaByText,
@@ -1650,6 +1750,56 @@ function BareFileNameCode({
       {children}
     </code>
   );
+}
+
+const EMPTY_TABLE_FILES: readonly MarkdownFileLinkMeta[] = [];
+const EMPTY_DIRECTORY_KEY_ATOM = Atom.make("");
+const directoryKeyAtoms = new Map<string, Atom.Atom<string>>();
+
+function directoryKeyAtomFor(
+  environmentId: EnvironmentId | null,
+  cwd: string | undefined,
+  threadRef: ScopedThreadRef | null,
+  files: readonly MarkdownFileLinkMeta[],
+): Atom.Atom<string> {
+  if (!environmentId || files.length === 0) return EMPTY_DIRECTORY_KEY_ATOM;
+  const key = [
+    environmentId,
+    cwd ?? "",
+    threadRef?.environmentId ?? "",
+    threadRef?.threadId ?? "",
+    ...files.map((file) => file.filePath),
+  ].join("\u0000");
+  const cached = directoryKeyAtoms.get(key);
+  if (cached) return cached;
+  if (directoryKeyAtoms.size >= 200) directoryKeyAtoms.clear();
+  const queries = files.map((file) => ({
+    filePath: file.filePath,
+    atom: getFileMetadataQueryAtom(environmentId, file.filePath, cwd, threadRef, true),
+  }));
+  const atom = Atom.make((get) => {
+    const dirs: string[] = [];
+    for (const entry of queries) {
+      if (entry.atom && get(environmentQueryDataAtom(entry.atom))?.kind === "directory") {
+        dirs.push(entry.filePath);
+      }
+    }
+    return dirs.join("\u0000");
+  });
+  directoryKeyAtoms.set(key, atom);
+  return atom;
+}
+
+function useNonDirectoryTableFiles(
+  environmentId: EnvironmentId | null,
+  cwd: string | undefined,
+  files: readonly MarkdownFileLinkMeta[],
+): readonly MarkdownFileLinkMeta[] {
+  const threadRef = use(FileMetadataThreadContext);
+  const directoryKey = useAtomValue(directoryKeyAtomFor(environmentId, cwd, threadRef, files));
+  if (!directoryKey) return files;
+  const directories = new Set(directoryKey.split("\u0000"));
+  return files.filter((file) => !directories.has(file.filePath));
 }
 
 const CHAT_MARKDOWN_COMPONENTS = {
@@ -2391,8 +2541,41 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     return <ChatMarkdownImageFallback alt={altText} copyMarkdown={copyMarkdown} kind={kind} />;
   },
-  table: function MarkdownTableRenderer({ node: _node, ...props }) {
-    return <MarkdownTable {...props} />;
+  table: function MarkdownTableRenderer({ node, ...props }) {
+    const {
+      cwd,
+      downloadTableFiles,
+      environmentId,
+      homeDirectory,
+      imageBaseDir,
+      inlineCodeFileLinkMetaByText,
+      isMacOS,
+      markdownFileLinkMetaByHref,
+      resolvedTheme,
+      windowsDrivePaths,
+    } = use(ChatMarkdownRendererContext);
+    const extracted = downloadTableFiles
+      ? extractTableDownloadableFiles(node, {
+          cwd,
+          homeDirectory,
+          imageBaseDir,
+          inlineCodeFileLinkMetaByText,
+          isMacOS,
+          markdownFileLinkMetaByHref,
+          resolvedTheme,
+          windowsDrivePaths,
+        })
+      : EMPTY_TABLE_FILES;
+    const files = useNonDirectoryTableFiles(environmentId, cwd, extracted);
+    return (
+      <MarkdownTable
+        {...props}
+        downloadAllCount={files.length}
+        onDownloadAll={
+          downloadTableFiles && files.length >= 2 ? () => downloadTableFiles(files) : undefined
+        }
+      />
+    );
   },
   details: function MarkdownDetailsRenderer({ node: _node, children, open: detailsOpen, dir }) {
     return (

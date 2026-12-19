@@ -95,8 +95,8 @@ export async function readMediaBlob(src: string): Promise<Blob> {
   return blob;
 }
 
-export async function downloadMedia(src: string, name: string): Promise<void> {
-  const url = URL.createObjectURL(await readMediaBlob(src));
+export function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -105,6 +105,10 @@ export async function downloadMedia(src: string, name: string): Promise<void> {
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
+}
+
+export async function downloadMedia(src: string, name: string): Promise<void> {
+  saveBlob(await readMediaBlob(src), name);
 }
 
 export async function readMediaPng(src: string): Promise<Blob> {

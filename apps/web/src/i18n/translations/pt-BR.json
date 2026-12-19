@@ -23927,5 +23927,10 @@
   "c9f9126ecf276b65": "Escolha uma imagem PNG, JPEG ou WebP de até 50 MB.",
   "3f048e05994670b8": "Não foi possível carregar a imagem do cabeçalho da barra lateral. Tente outra imagem.",
   "247268b9a94fcd32": "Carregar imagem",
-  "dd3925a905fcdafb": "Imagem do cabeçalho da barra lateral"
+  "dd3925a905fcdafb": "Imagem do cabeçalho da barra lateral",
+  "26441ae3ecf19eee": "Preparing archive…",
+  "7459bbb7b5bfcb25": ["Download all ", ["count"], " files"],
+  "d41df033eda4909f": ["Downloaded ", ["downloaded"], " of ", ["total"], " files"],
+  "4b3f033601b5aff4": "Some files could not be added to the archive.",
+  "2a77d31182c9756f": "Could not download files"
 }
