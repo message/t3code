@@ -62,7 +62,7 @@ export function SidebarThreadHeader({
 
   return (
     <div className="isolate flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-sidebar-foreground/6 px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground focus-within:bg-sidebar-foreground/9 focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
           ref={searchInputRef}
@@ -89,7 +89,11 @@ export function SidebarThreadHeader({
           <Menu>
             <MenuTrigger
               render={
-                <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Recent searches`} />
+                <Button
+                  size="icon-micro"
+                  variant="ghost-muted-tint"
+                  aria-label={gt`Recent searches`}
+                />
               }
             >
               <HistoryIcon className="size-3" />
@@ -116,7 +120,7 @@ export function SidebarThreadHeader({
           <Button
             type="button"
             size="icon-micro"
-            variant="ghost-muted"
+            variant="ghost-muted-tint"
             className="shrink-0"
             aria-label={gt`Clear thread search`}
             onClick={() => {
