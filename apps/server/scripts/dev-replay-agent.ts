@@ -60,6 +60,11 @@ export const SCENARIOS = [
     file: `${FIXTURES}/acp_elicitation/registry_transcript.ndjson`,
   },
   {
+    id: "grilling-questions",
+    name: "Grilling questions",
+    file: "./dev-replay/grilling_questions_transcript.ndjson",
+  },
+  {
     id: "multi-turn",
     name: "Multi turn",
     file: `${FIXTURES}/multi_turn/registry_transcript.ndjson`,
