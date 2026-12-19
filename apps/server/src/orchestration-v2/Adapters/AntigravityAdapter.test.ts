@@ -1993,6 +1993,95 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
+  it.effect(
+    "suppresses post-settle schedule wakes after a usage-limit failure until a new turn starts",
+    () =>
+      Effect.gen(function* () {
+        const scheduleCall = {
+          toolCallId: "toolu_schedule_1",
+          kind: "other",
+          title: "Run schedule",
+          rawInput: { DurationSeconds: 40, Prompt: "Check task results" },
+        } as const;
+        let promptCount = 0;
+        const agy = yield* openAgyHarness({
+          flavorOverrides: {
+            watchPromptOutcome: () =>
+              Effect.succeed((result) =>
+                Effect.succeed(
+                  result.stopReason === "refusal"
+                    ? {
+                        failure: {
+                          class: "usage_limit" as const,
+                          message: "You have reached your Antigravity quota for this period.",
+                          code: "RESOURCE_EXHAUSTED",
+                          retryable: true,
+                          resetAt: "2026-12-19T23:29:35.000Z",
+                        },
+                        threadDisposition: "reusable" as const,
+                      }
+                    : undefined,
+                ),
+              ),
+          },
+          runtime: {
+            onPrompt: (_payload, _options, ctrl) =>
+              Effect.gen(function* () {
+                promptCount += 1;
+                if (promptCount === 1) {
+                  yield* ctrl.emitSessionUpdate(
+                    normalizeAntigravitySessionUpdate({
+                      sessionId: SESSION_ID,
+                      update: {
+                        sessionUpdate: "tool_call",
+                        ...scheduleCall,
+                        status: "in_progress",
+                      },
+                    }).update,
+                  );
+                  return { stopReason: "refusal" as const };
+                }
+                return END_TURN;
+              }),
+          },
+        });
+
+        const failedTurn = yield* agy.thread.startTurn("run checks");
+        const failedTerminal = yield* failedTurn.awaitTerminal();
+        assert.equal(failedTerminal.status, "failed");
+        assert.equal(failedTerminal.failure?.class, "usage_limit");
+
+        // The timer started during the failed turn fires afterwards and reports completion.
+        yield* agy.send({
+          sessionUpdate: "tool_call_update",
+          ...scheduleCall,
+          status: "completed",
+        });
+        yield* agy.send(u.msg("Late reply after quota error"));
+        yield* agy.send(AGY_USAGE);
+        yield* TestClock.adjust("5 seconds");
+        assert.lengthOf(agy.offers, 0);
+
+        // Late permission requests after a usage-limit failure cancel instead of waiting forever.
+        const latePermission = yield* agy.controller().requestPermission({
+          sessionId: SESSION_ID,
+          toolCall: { ...scheduleCall, status: "pending" },
+          options: [
+            { optionId: "allow", name: "Allow", kind: "allow_once" },
+            { optionId: "deny", name: "Deny", kind: "reject_once" },
+          ],
+        });
+        assert.deepEqual(latePermission, { outcome: { outcome: "cancelled" } });
+
+        // Once the user starts a new turn (e.g. after switching models), wakes work again.
+        const resumedTurn = yield* agy.thread.startTurn("what's the state?");
+        assert.equal((yield* resumedTurn.awaitTerminal()).status, "completed");
+        yield* agy.send(u.msg("Background update on resumed turn"));
+        yield* Queue.take(agy.offered);
+        assert.lengthOf(agy.offers, 1);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("ends the run when t3_background_wait releases a running command", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand({ WaitMsBeforeAsync: 10000 });

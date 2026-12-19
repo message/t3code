@@ -10,6 +10,7 @@ import {
   ProviderThreadId,
   RunId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Notification,
 } from "@t3tools/contracts";
@@ -29,6 +30,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
@@ -538,5 +540,173 @@ describe("ProviderContinuationService", () => {
         Effect.scoped,
       );
     }),
+  );
+
+  const seedFailedRun = (failureClass: "usage_limit" | "provider_error", resetAt: string | null) =>
+    Effect.gen(function* () {
+      const sink = yield* EventSink.EventSinkV2;
+      const now = yield* DateTime.now;
+      const runId = RunId.make(`run:${failureClass}-source`);
+      const nodeId = NodeId.make(`node:${failureClass}-root`);
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make(`evt:${failureClass}-provider-thread`),
+            type: "provider-thread.updated",
+            threadId,
+            driver,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              id: providerThreadId,
+              driver,
+              providerInstanceId: instanceId,
+              providerSessionId: null,
+              appThreadId: threadId,
+              ownerNodeId: null,
+              nativeThreadRef: null,
+              nativeConversationHeadRef: null,
+              handoffIds: [],
+              forkedFrom: null,
+              status: "active",
+              firstRunOrdinal: 1,
+              lastRunOrdinal: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+          {
+            id: EventId.make(`evt:${failureClass}-run`),
+            type: "run.created",
+            threadId,
+            runId,
+            nodeId,
+            driver,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              id: runId,
+              threadId,
+              ordinal: 1,
+              providerInstanceId: instanceId,
+              modelSelection,
+              providerThreadId,
+              userMessageId: MessageId.make(`message:${failureClass}-user`),
+              rootNodeId: nodeId,
+              activeAttemptId: null,
+              status: "failed",
+              requestedAt: now,
+              startedAt: now,
+              completedAt: now,
+              checkpointId: null,
+              contextHandoffId: null,
+            },
+          },
+          {
+            id: EventId.make(`evt:${failureClass}-error`),
+            type: "turn-item.updated",
+            threadId,
+            runId,
+            nodeId,
+            driver,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              id: TurnItemId.make(`item:${failureClass}-error`),
+              type: "error",
+              threadId,
+              runId,
+              nodeId,
+              providerThreadId,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "failed",
+              title: failureClass === "usage_limit" ? "Usage limit reached" : "Provider error",
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              failure: {
+                class: failureClass,
+                message:
+                  failureClass === "usage_limit"
+                    ? "You have reached your quota for this period."
+                    : "Temporary upstream failure.",
+                code: failureClass === "usage_limit" ? "RESOURCE_EXHAUSTED" : "INTERNAL",
+                retryable: true,
+                resetAt,
+              },
+            },
+          },
+        ],
+      });
+    });
+
+  it.effect(
+    "skips a background wake after a usage-limit failure on the thread's provider so Limited stays visible",
+    () =>
+      Effect.gen(function* () {
+        yield* createThread(threadId);
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const resetAt = "2026-12-19T23:29:35.000Z";
+        yield* seedFailedRun("usage_limit", resetAt);
+
+        yield* orchestrator.dispatch({
+          type: "thread.settle",
+          commandId: CommandId.make("settle:usage-limit-skip"),
+          threadId,
+        });
+        const permit = yield* Semaphore.make(1);
+        const cleared = yield* Deferred.make<void>();
+        const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+        yield* requests.offer({
+          threadId,
+          providerThreadId: ProviderThreadId.make("provider-thread:other-source"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          detail: null,
+          notification: {
+            source: { kind: "background_task" },
+            outcome: "updated",
+            summary: "Background activity updated",
+          },
+          dispatchIfCurrent: (effect) => permit.withPermit(Effect.asSome(effect)),
+          clearIfCurrent: () => permit.withPermit(Deferred.succeed(cleared, undefined)),
+        });
+        yield* Deferred.await(cleared);
+
+        const after = yield* orchestrator.getThreadProjection(threadId);
+        assert.lengthOf(after.runs, 1);
+        assert.lengthOf(after.messages, 0);
+        assert.equal(after.thread.settledOverride, "settled");
+        const shell = ProjectionStore.threadShellFromProjection(after);
+        assert.equal(shell.status, "failed");
+        assert.equal(shell.lastErrorClass, "usage_limit");
+        assert.equal(shell.usageLimitResetAt, resetAt);
+      }).pipe(Effect.provide(harnessLayer("continuation-usage-limit-skip")), Effect.scoped),
+  );
+
+  it.effect("still dispatches a background wake after a non-usage-limit failure", () =>
+    Effect.gen(function* () {
+      yield* createThread(threadId);
+      yield* seedFailedRun("provider_error", null);
+
+      const messageCommitted = yield* awaitEvent(
+        (event) => event.type === "message.updated" && event.threadId === threadId,
+      );
+      const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+      yield* requests.offer({
+        threadId,
+        providerThreadId,
+        driver,
+        detail: null,
+        notification: {
+          source: { kind: "background_task" },
+          outcome: "updated",
+          summary: "Background activity updated",
+        },
+      });
+      yield* Fiber.join(messageCommitted);
+    }).pipe(Effect.provide(harnessLayer("continuation-non-limit-still-dispatches")), Effect.scoped),
   );
 });

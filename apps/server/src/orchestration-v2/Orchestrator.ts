@@ -8414,6 +8414,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       return;
     }
+    // A background continuation after a usage-limit failure on the target provider can finish
+    // with no model reply, clear the Limited badge, and unsettle a settled thread.
+    if (
+      String(command.commandId).startsWith("provider-continuation:") &&
+      command.dispatchMode.type === "queue_after_active" &&
+      command.createdBy === "agent" &&
+      command.delegatedCompletion === undefined &&
+      command.notification !== undefined &&
+      !projection.runs.some(isActiveRun) &&
+      latestExecutedRun(projection.runs)?.status === "failed" &&
+      usageLimitHoldsQueue(
+        projection,
+        (command.modelSelection ?? projection.thread.modelSelection).instanceId,
+      )
+    ) {
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.metadata-updated",
+        threadId: command.threadId,
+        occurredAt: yield* DateTime.now,
+        payload: projection.thread,
+      });
+      return;
+    }
     const activeProviderInstanceId = projection.providerThreads.find(
       (candidate) => candidate.id === projection.thread.activeProviderThreadId,
     )?.providerInstanceId;
