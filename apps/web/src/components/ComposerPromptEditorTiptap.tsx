@@ -235,6 +235,7 @@ export interface ComposerPromptEditorProps {
   skills: ReadonlyArray<ServerProviderSkill>;
   disabled: boolean;
   dictationMarker?: ComposerDictationMarker | null;
+  voiceLevelSource?: VoiceLevelSource | null | undefined;
   transcriptDraft?: VoiceDraftSnapshot | undefined;
   workspaceUnavailable?: boolean;
   placeholder: string;
@@ -1100,74 +1101,91 @@ function chipSelectionDecorations({ doc, selection }: EditorState): DecorationSe
   return DecorationSet.create(doc, decorations);
 }
 
-type DictationMarkerAction = { label: string; description?: string | undefined; run(): void };
+export type VoiceLevelSource = {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getHistory: () => Float32Array;
+};
 
 export type ComposerDictationMarker = {
-  kind: "recording" | "busy" | "error" | "notice";
+  kind: "recording";
   label: string;
-  action?: DictationMarkerAction | undefined;
-  dismiss?: DictationMarkerAction | undefined;
 };
 
 type DictationMarkerPlacement = {
   marker: ComposerDictationMarker;
   draft: VoiceDraftSnapshot | undefined;
+  levelSource: VoiceLevelSource | null;
 };
 
 type DictationCaretState = (DictationMarkerPlacement & { position: number | null }) | null;
 
 const DictationCaretPluginKey = new PluginKey<DictationCaretState>("composer-dictation-caret");
 
-function dictationMarkerDom(view: EditorView, marker: ComposerDictationMarker) {
+const dictationMarkerCleanups = new WeakMap<globalThis.Node, () => void>();
+const CARET_MIN_SCALE = 0.12;
+const CARET_FLOOR_DB = -55;
+const CARET_CEILING_DB = -12;
+const CARET_QUIET_COLOR = "color-mix(in srgb, var(--secondary-foreground) 38%, var(--secondary))";
+
+function dictationMarkerDom(
+  view: EditorView,
+  marker: ComposerDictationMarker,
+  levelSource: VoiceLevelSource | null,
+) {
   const doc = view.dom.ownerDocument;
+  const win = doc.defaultView;
   const root = doc.createElement("span");
   root.dataset.dictationMarker = marker.kind;
-  root.className = cn(
-    "mx-0.5 inline-flex max-w-full items-baseline gap-x-1.5 align-middle text-xs leading-tight select-none",
-    marker.kind === "error" ? "font-medium text-destructive" : "text-muted-foreground",
-  );
-  const status = doc.createElement("span");
-  status.setAttribute("role", "status");
-  status.className = "inline-flex min-w-0 items-center gap-1.5";
-  const icon = doc.createElement("span");
-  icon.setAttribute("aria-hidden", "true");
-  if (marker.kind === "recording") {
-    icon.className = "size-1.5 shrink-0 rounded-full bg-destructive motion-safe:animate-pulse";
-  } else if (marker.kind === "busy") {
-    icon.className =
-      "size-2.5 shrink-0 rounded-full border border-current border-t-transparent motion-safe:animate-spin";
-  } else if (marker.kind === "error") {
-    icon.className =
-      "inline-flex size-3 shrink-0 items-center justify-center rounded-full bg-destructive text-[9px] leading-none font-bold text-white";
-    icon.textContent = "!";
-  }
-  if (marker.kind !== "notice") status.append(icon);
-  const label = doc.createElement("span");
-  label.className = marker.kind === "recording" ? "sr-only" : "min-w-0 wrap-break-word";
-  label.textContent = marker.label;
-  status.append(label);
-  root.append(status);
+  root.setAttribute("role", "status");
+  root.className =
+    "ms-1.5 inline-flex h-[18px] w-1.5 shrink-0 items-end align-text-bottom select-none";
 
-  const addAction = (action: DictationMarkerAction, dismiss = false) => {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = cn(
-      "shrink-0 cursor-pointer rounded-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-      dismiss
-        ? "min-w-4 text-sm leading-none hover:text-destructive"
-        : "underline decoration-current/40 underline-offset-2 hover:decoration-current",
-    );
-    button.textContent = dismiss ? "×" : action.label;
-    button.setAttribute("aria-label", action.description ?? action.label);
-    button.addEventListener("pointerdown", (event) => event.preventDefault());
-    button.addEventListener("click", () => {
-      if (doc.activeElement === button) view.focus();
-      action.run();
-    });
-    root.append(button);
-  };
-  if (marker.action) addAction(marker.action);
-  if (marker.dismiss) addAction(marker.dismiss, true);
+  const track = doc.createElement("span");
+  track.setAttribute("aria-hidden", "true");
+  track.className = "flex h-full w-full items-end overflow-hidden rounded-[2px] bg-foreground/11";
+
+  const fill = doc.createElement("span");
+  fill.className = "block h-full w-full origin-bottom rounded-[1.5px]";
+  fill.style.transform = `scaleY(${CARET_MIN_SCALE})`;
+  fill.style.backgroundColor = CARET_QUIET_COLOR;
+  track.append(fill);
+
+  const label = doc.createElement("span");
+  label.className = "sr-only";
+  label.textContent = marker.label;
+
+  root.append(track, label);
+
+  if (levelSource) {
+    const prefersReducedMotion =
+      win?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
+    // A short ease fills the gap between the 20 Hz meter ticks without leaving a tail.
+    if (!prefersReducedMotion) {
+      fill.style.transition = "transform 70ms ease-out, background-color 70ms linear";
+    }
+    const draw = () => {
+      const history = levelSource.getHistory();
+      // The worklet reports RMS x 4. Reading it in dB, as a hardware meter does, keeps the few dB
+      // the browser's auto gain overshoots by in the first seconds from clipping the bar.
+      const rms = Math.max(0, history[history.length - 1] ?? 0) / 4;
+      const db = rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+      const level = Math.min(
+        1,
+        Math.max(0, (db - CARET_FLOOR_DB) / (CARET_CEILING_DB - CARET_FLOOR_DB)),
+      );
+      fill.style.backgroundColor = `color-mix(in srgb, var(--primary) ${Math.round(level * 100)}%, ${CARET_QUIET_COLOR})`;
+      if (prefersReducedMotion) {
+        fill.style.transform = "scaleY(0.55)";
+        fill.style.opacity = String(0.4 + level * 0.6);
+      } else {
+        fill.style.transform = `scaleY(${(CARET_MIN_SCALE + level * (1 - CARET_MIN_SCALE)).toFixed(3)})`;
+        fill.style.opacity = "1";
+      }
+    };
+    draw();
+    const unsubscribe = levelSource.subscribe(draw);
+    dictationMarkerCleanups.set(root, unsubscribe);
+  }
   return root;
 }
 
@@ -1188,8 +1206,8 @@ const ComposerDictationCaretExtension = Extension.create({
             const { draft } = placement;
             if (!draft) return { ...placement, position: null };
             const map = serializeEditorDoc(tr.doc);
-            const { start } = resolveTranscriptInsertionRange(draft, map.value);
-            return { ...placement, position: flatToPm(map, markdownToFlat(map, start)) };
+            const { end } = resolveTranscriptInsertionRange(draft, map.value);
+            return { ...placement, position: flatToPm(map, markdownToFlat(map, end)) };
           },
         },
         props: {
@@ -1199,18 +1217,20 @@ const ComposerDictationCaretExtension = Extension.create({
             return placement && marker
               ? DecorationSet.create(state.doc, [
                   Decoration.widget(
-                    placement.position ?? state.selection.from,
-                    (view) => dictationMarkerDom(view, marker),
+                    placement.position ?? state.selection.to,
+                    (view) => dictationMarkerDom(view, marker, placement.levelSource),
                     {
                       key: JSON.stringify([
                         marker.kind,
                         marker.label,
-                        marker.action?.label,
-                        marker.action?.description,
-                        marker.dismiss?.label,
+                        Boolean(placement.levelSource),
                       ]),
                       ignoreSelection: true,
                       stopEvent: () => true,
+                      destroy: (node) => {
+                        dictationMarkerCleanups.get(node)?.();
+                        dictationMarkerCleanups.delete(node);
+                      },
                     },
                   ),
                 ])
@@ -1499,6 +1519,7 @@ function ComposerPromptEditorTiptapInner(
     skills,
     disabled,
     dictationMarker = null,
+    voiceLevelSource = null,
     transcriptDraft,
     workspaceUnavailable = false,
     placeholder,
@@ -2284,44 +2305,17 @@ function ComposerPromptEditorTiptapInner(
   }, [editor]);
 
   const { kind, label } = dictationMarker ?? {};
-  const actionLabel = dictationMarker?.action?.label;
-  const actionDescription = dictationMarker?.action?.description;
-  const dismissLabel = dictationMarker?.dismiss?.label;
-  const runDictationAction = useStableCallback(() => dictationMarker?.action?.run());
-  const dismissDictationMarker = useStableCallback(() => dictationMarker?.dismiss?.run());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the editor's decoration plugin what to draw at the caret
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const marker =
-      kind && label
-        ? {
-            kind,
-            label,
-            action: actionLabel
-              ? { label: actionLabel, description: actionDescription, run: runDictationAction }
-              : undefined,
-            dismiss: dismissLabel
-              ? { label: dismissLabel, run: dismissDictationMarker }
-              : undefined,
-          }
-        : null;
+    const marker = kind && label ? { kind, label } : null;
     editor.view.dispatch(
       editor.state.tr.setMeta(
         DictationCaretPluginKey,
-        marker ? { marker, draft: transcriptDraft } : null,
+        marker ? { marker, draft: transcriptDraft, levelSource: voiceLevelSource } : null,
       ),
     );
-  }, [
-    editor,
-    kind,
-    label,
-    actionLabel,
-    actionDescription,
-    dismissLabel,
-    transcriptDraft,
-    runDictationAction,
-    dismissDictationMarker,
-  ]);
+  }, [editor, kind, label, transcriptDraft, voiceLevelSource]);
 
   const resumeEditingFocusRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserves native selection focus across temporarily making the editor read-only for dictation

@@ -67,6 +67,10 @@ for a fresh one. Keep using the same tab.
 
 ## Verify and retain
 
+After changing a composer editor extension, reload the tab before exercising
+the flow. A hot update can leave the recording button active while the caret
+decoration is missing until a full reload.
+
 Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that

@@ -86,8 +86,8 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
       this.levelSamples++;
       if (this.levelSamples >= this.levelInterval) {
         const target = Math.min(1, Math.sqrt(this.levelEnergy / this.levelSamples) * 4);
-        // Soften brief peaks without delaying meter updates or transcription.
-        const timeConstant = target > this.level ? 0.075 : 0.2;
+        // Tight attack/release so live meters track speech starts and pauses without tail lag.
+        const timeConstant = 0.025;
         const decay = Math.exp(-this.levelSamples / sampleRate / timeConstant);
         this.level = target + (this.level - target) * decay;
         this.port.postMessage(this.level, []);
