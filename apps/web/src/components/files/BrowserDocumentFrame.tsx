@@ -22,7 +22,12 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
+  readHtmlRenderSelection,
 } from "@t3tools/shared/htmlRender";
+import {
+  dispatchHtmlRenderSelection,
+  dispatchHtmlRenderSelectionClear,
+} from "~/lib/htmlRenderSelection";
 import {
   isMacPlatform,
   matchesKeybindingShortcut,
@@ -66,6 +71,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "filePicker.toggle",
   "projectSearch.toggle",
   "chat.find",
+  "chat.citeSelection",
   "preview.find",
   "sidebar.toggle",
   "rightPanel.toggle",
@@ -468,6 +474,15 @@ export function HtmlRenderDocument(props: {
     const height = readHtmlRenderContentHeight(event.data);
     if (height !== undefined) {
       props.onContentHeight?.(followHeight(height, event.timeStamp));
+      return;
+    }
+    const selectionEvent = readHtmlRenderSelection(event.data);
+    if (selectionEvent !== undefined) {
+      if (selectionEvent.kind === "clear") {
+        dispatchHtmlRenderSelectionClear(frame);
+      } else if (frame.ownerDocument.activeElement === frame) {
+        dispatchHtmlRenderSelection(frame, selectionEvent.selection);
+      }
       return;
     }
     if (frame.ownerDocument.activeElement !== frame) return;

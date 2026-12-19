@@ -12,6 +12,9 @@ import {
   SHORTCUTS_METHOD,
   KEY_DOWN_METHOD,
   OPEN_IMAGE_METHOD,
+  SELECTION_CHANGED_METHOD,
+  CLEAR_SELECTION_METHOD,
+  HIGHLIGHT_CITATION_METHOD,
   THEME_FRAGMENT_KEY,
   CONTAIN_SCROLL_FRAGMENT_KEY,
   FILE_PREVIEW_SCROLL_METHOD,
@@ -24,7 +27,9 @@ import {
   escape,
   nativeOpenImage,
   filePreviewScroll,
+  selectionBridge,
 } from "./htmlRender/assets.generated.ts";
+import type { AssistantTextSelector } from "./assistantTextSelector.ts";
 import { graphemeCutIndex } from "./String.ts";
 
 export const HTML_RENDER_TOOL_NAME = "html_render";
@@ -294,9 +299,12 @@ export const HTML_RENDER_LAYOUT_GUIDE = [
 ].join(" ");
 
 export const HTML_RENDER_FULLSCREEN_PARAM = "t3-fullscreen";
+export const HTML_RENDER_SELECTION_PARAM = "t3-selection";
 
 // Served with the fullscreen document so previously published pages get the bridge too.
 export const HTML_RENDER_ESCAPE_SCRIPT = `<script>${escape}</script>`;
+// Served with inline and fullscreen documents so previously published pages support citing too.
+export const HTML_RENDER_SELECTION_SCRIPT = `<script>${selectionBridge}</script>`;
 
 export function readHtmlRenderContentHeight(data: unknown): number | undefined {
   if (typeof data !== "object" || data === null) return undefined;
@@ -452,6 +460,110 @@ export interface HtmlRenderShortcut {
   readonly ctrlKey: boolean;
   readonly shiftKey: boolean;
   readonly altKey: boolean;
+}
+
+export interface HtmlRenderSelection {
+  readonly selector: AssistantTextSelector;
+  readonly tooLong: boolean;
+  readonly rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+  };
+  readonly release: { readonly x: number; readonly y: number } | null;
+}
+
+const MAX_SELECTION_TEXT_LENGTH = 8_000;
+const MAX_SELECTION_CONTEXT_LENGTH = 32;
+
+function readHtmlRenderTextSelector(value: unknown): AssistantTextSelector | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { text, start, end, prefix, suffix } = value as Record<string, unknown>;
+  if (
+    typeof text !== "string" ||
+    text.length === 0 ||
+    text.length > MAX_SELECTION_TEXT_LENGTH ||
+    text.trim().length === 0 ||
+    typeof start !== "number" ||
+    typeof end !== "number" ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end <= start ||
+    typeof prefix !== "string" ||
+    prefix.length > MAX_SELECTION_CONTEXT_LENGTH ||
+    typeof suffix !== "string" ||
+    suffix.length > MAX_SELECTION_CONTEXT_LENGTH
+  ) {
+    return undefined;
+  }
+  return { text, start, end, prefix, suffix };
+}
+
+export function readHtmlRenderSelection(
+  data: unknown,
+):
+  | { readonly kind: "clear" }
+  | { readonly kind: "select"; readonly selection: HtmlRenderSelection }
+  | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const { jsonrpc, method, params } = data as Record<string, unknown>;
+  if (jsonrpc !== "2.0" || method !== SELECTION_CHANGED_METHOD) return undefined;
+  if (params === null) return { kind: "clear" };
+  if (typeof params !== "object") return undefined;
+  const {
+    selector: rawSelector,
+    tooLong,
+    rect: rawRect,
+    release: rawRelease,
+  } = params as Record<string, unknown>;
+  const selector = readHtmlRenderTextSelector(rawSelector);
+  if (selector === undefined || typeof rawRect !== "object" || rawRect === null) return undefined;
+  const { left, top, right, bottom } = rawRect as Record<string, unknown>;
+  if (
+    typeof left !== "number" ||
+    typeof top !== "number" ||
+    typeof right !== "number" ||
+    typeof bottom !== "number" ||
+    !Number.isFinite(left) ||
+    !Number.isFinite(top) ||
+    !Number.isFinite(right) ||
+    !Number.isFinite(bottom) ||
+    right < left ||
+    bottom < top
+  ) {
+    return undefined;
+  }
+  let release: { readonly x: number; readonly y: number } | null = null;
+  if (typeof rawRelease === "object" && rawRelease !== null) {
+    const { x, y } = rawRelease as Record<string, unknown>;
+    if (
+      typeof x === "number" &&
+      typeof y === "number" &&
+      Number.isFinite(x) &&
+      Number.isFinite(y)
+    ) {
+      release = { x, y };
+    }
+  }
+  return {
+    kind: "select",
+    selection: {
+      selector,
+      tooLong: tooLong === true,
+      rect: { left, top, right, bottom },
+      release,
+    },
+  };
+}
+
+export function htmlRenderClearSelectionMessage() {
+  return { jsonrpc: "2.0", method: CLEAR_SELECTION_METHOD } as const;
+}
+
+export function htmlRenderHighlightCitationMessage(selector: AssistantTextSelector | null) {
+  return { jsonrpc: "2.0", method: HIGHLIGHT_CITATION_METHOD, params: { selector } } as const;
 }
 
 export function htmlRenderShortcutsMessage(

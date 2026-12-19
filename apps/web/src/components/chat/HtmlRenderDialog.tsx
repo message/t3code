@@ -1,4 +1,5 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import {
   HTML_RENDER_COLUMN_WIDTH,
   htmlRenderFrameHeight,
@@ -12,6 +13,7 @@ import { observeResize } from "~/lib/observeResize";
 import { textDirection } from "~/textDirection";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
+import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 
@@ -19,11 +21,17 @@ export function HtmlRenderDialog(props: {
   readonly src: string;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef?: ScopedThreadRef | undefined;
+  readonly citationMessageId?: MessageId | undefined;
+  readonly onCite?:
+    | ((citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
+  readonly onAskInSideChat?: ((citation: AssistantCitation) => boolean) | undefined;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const { title } = props.htmlRender;
   const [zoom, setZoom] = useState(1);
+  const [selectionViewport, setSelectionViewport] = useState<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLIFrameElement>(null);
   const [width, setWidth] = useState(HTML_RENDER_COLUMN_WIDTH);
   // A callback ref, since the popup can mount after this component's first commit.
@@ -60,7 +68,14 @@ export function HtmlRenderDialog(props: {
             <XIcon />
           </Button>
           {/* Keep the measured width fixed when a page reflows just enough to toggle the scrollbar. */}
-          <div className="max-h-[min(86vh,calc(100vh-160px))] scrollbar-gutter-stable overflow-y-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70">
+          <div
+            ref={setSelectionViewport}
+            data-assistant-citation-source={props.citationMessageId}
+            data-assistant-citation-kind={props.citationMessageId ? "html-render" : undefined}
+            data-assistant-citation-environment={props.threadRef?.environmentId}
+            data-assistant-citation-thread={props.threadRef?.threadId}
+            className="max-h-[min(86vh,calc(100vh-160px))] scrollbar-gutter-stable overflow-y-auto overscroll-contain rounded-lg bg-background p-4 shadow-2xl ring-1 ring-border/70"
+          >
             <div ref={measureBox}>
               <div style={{ zoom, height }}>
                 <HtmlRenderDocument
@@ -75,6 +90,33 @@ export function HtmlRenderDialog(props: {
               </div>
             </div>
           </div>
+          {props.threadRef && props.citationMessageId && (props.onCite || props.onAskInSideChat) ? (
+            <AssistantSelectionToolbar
+              portal={false}
+              className="z-[70]"
+              viewport={selectionViewport}
+              isWorking={false}
+              threadRef={props.threadRef}
+              {...(props.onCite
+                ? {
+                    onCite: (citation, sourceAnchor) => {
+                      const cited = props.onCite?.(citation, sourceAnchor) ?? false;
+                      if (cited) props.onClose();
+                      return cited;
+                    },
+                  }
+                : {})}
+              {...(props.onAskInSideChat
+                ? {
+                    onAskInSideChat: (citation) => {
+                      const opened = props.onAskInSideChat?.(citation) ?? false;
+                      if (opened) props.onClose();
+                      return opened;
+                    },
+                  }
+                : {})}
+            />
+          ) : null}
           <div className="mt-2 flex min-w-0 items-center justify-center gap-3 text-xs text-white/80">
             <span className="truncate" dir={textDirection(title)}>
               {title}

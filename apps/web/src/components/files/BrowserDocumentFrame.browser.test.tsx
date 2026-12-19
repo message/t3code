@@ -4,7 +4,7 @@ import {
   injectHtmlRenderBootstrap,
   readFilePreviewScroll,
 } from "@t3tools/shared/htmlRender";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -84,6 +84,59 @@ describe("HtmlRenderDocument", () => {
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it("shows the Cite toolbar inside HtmlRenderDialog and closes on Cite", async () => {
+    const html =
+      injectHtmlRenderBootstrap(`<!doctype html><html><body><p id="target">Fullscreen citable text</p><script>
+        addEventListener("message", (event) => {
+          if (event.data?.type === "select-fullscreen") {
+            const node = document.getElementById("target").firstChild;
+            const range = document.createRange();
+            range.setStart(node, 11);
+            range.setEnd(node, 18);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        });
+      </script></body></html>`) + HTML_RENDER_ESCAPE_SCRIPT;
+    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+    const threadRef = scopeThreadRef(EnvironmentId.make("local"), ThreadId.make("thread"));
+    const onCite = vi.fn(() => true);
+    const onClose = vi.fn();
+    await using _screen = await render(
+      <HtmlRenderDialog
+        src={src}
+        htmlRender={{ attachmentId: "report", title: "Report", height: 300 }}
+        threadRef={threadRef}
+        citationMessageId={MessageId.make("html-row-1")}
+        onCite={onCite}
+        onClose={onClose}
+      />,
+    );
+
+    const frame = page.getByRole("dialog").getByTitle("Report");
+    await page.frameLocator(frame).getByText("Fullscreen citable text").click();
+    (frame.element() as HTMLIFrameElement).contentWindow?.postMessage(
+      { type: "select-fullscreen" },
+      "*",
+    );
+
+    const citeButton = page.getByRole("button", { name: "Cite selection in composer" });
+    await expect.element(citeButton).toBeVisible();
+    await citeButton.click();
+
+    await vi.waitFor(() => expect(onCite).toHaveBeenCalledOnce());
+    expect(onCite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageId: MessageId.make("html-row-1"),
+        text: "citable",
+      }),
+      expect.anything(),
+    );
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("reports the page's first height and ignores messages from other windows", async () => {
@@ -323,6 +376,64 @@ describe("HtmlRenderDocument", () => {
     await expect
       .element(page.getByRole("dialog").getByRole("img", { name: "Faded" }))
       .toBeVisible();
+  });
+
+  it("dispatches a projected selection event when text is selected inside the rendered page", async () => {
+    const html = injectHtmlRenderBootstrap(
+      `<!doctype html><html><body><p id="target">Citable visual heading</p><script>
+        addEventListener("message", (event) => {
+          if (event.data?.type === "select-heading") {
+            const node = document.getElementById("target").firstChild;
+            const range = document.createRange();
+            range.setStart(node, 8);
+            range.setEnd(node, 14);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        });
+      </script></body></html>`,
+    );
+    const src = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
+    const seen = vi.fn();
+    await using screen = await render(
+      <div
+        onMouseDown={(event) => event.stopPropagation()}
+        ref={(el) => {
+          el?.addEventListener("t3-html-render-selection", (event) =>
+            seen((event as CustomEvent).detail),
+          );
+        }}
+      >
+        <HtmlRenderDocument src={src} title="Citable" className="h-40 w-80" />
+      </div>,
+    );
+
+    const frame = screen.getByTitle("Citable");
+    await page.frameLocator(frame).getByText("Citable visual heading").click();
+    (frame.element() as HTMLIFrameElement).contentWindow?.postMessage(
+      { type: "select-heading" },
+      "*",
+    );
+
+    await vi.waitFor(() =>
+      expect(seen).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "select",
+          selection: expect.objectContaining({
+            tooLong: false,
+            selector: expect.objectContaining({ text: "visual" }),
+          }),
+        }),
+      ),
+    );
+    const detail = seen.mock.calls.at(-1)?.[0];
+    const frameRect = (frame.element() as HTMLIFrameElement).getBoundingClientRect();
+    expect(detail.rect.left).toBeGreaterThanOrEqual(frameRect.left);
+    expect(detail.rect.top).toBeGreaterThanOrEqual(frameRect.top);
+    expect(detail.rect.width).toBeGreaterThan(0);
+    expect(detail.rect.height).toBeGreaterThan(0);
   });
 });
 

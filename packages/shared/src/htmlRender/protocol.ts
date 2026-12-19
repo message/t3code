@@ -5,6 +5,9 @@ export const SIZE_CHANGED_METHOD = "ui/notifications/size-changed";
 export const SHORTCUTS_METHOD = "t3/notifications/shortcuts";
 export const KEY_DOWN_METHOD = "t3/notifications/keydown";
 export const OPEN_IMAGE_METHOD = "t3/notifications/open-image";
+export const SELECTION_CHANGED_METHOD = "t3/notifications/selection";
+export const CLEAR_SELECTION_METHOD = "t3/selection/clear";
+export const HIGHLIGHT_CITATION_METHOD = "t3/citation/highlight";
 
 export const THEME_FRAGMENT_KEY = "t3-theme";
 
