@@ -199,7 +199,7 @@ import {
   useEnvironmentSpeechInput,
   type VoiceInputPersistentDraft,
 } from "../../speech/useEnvironmentSpeechInput";
-import { ComposerSpeechButton } from "./ComposerSpeechButton";
+import { ComposerVoiceStatusControl } from "./ComposerSpeechButton";
 import { useDictationMarker } from "./useDictationMarker";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
@@ -2323,6 +2323,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedProviderStatus.models.some(
       (model) => model.slug === selectedModel && model.supportsAudioInput === true,
     );
+  const voiceOwnerKey = questionAttachmentTarget ?? composerDraftTargetKey;
   const speechInput = useEnvironmentSpeechInput({
     acceptsAudio,
     attachAudio: async (wav) => {
@@ -2334,7 +2335,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     projectId: activeProjectId,
     projectName,
-    ownerKey: questionAttachmentTarget ?? composerDraftTargetKey,
+    ownerKey: voiceOwnerKey,
     disabled: dictationDisabled,
     label: activeThread?.title ?? null,
     presented: !hiddenThread,
@@ -2459,17 +2460,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
   const canStartSpeech = speechInput.available && !dictationDisabled;
-  const dictationMarker = useDictationMarker({
-    state: speechInput.state,
-    download: speechInput.rawAudio ? null : speechDownload,
-    setupError: speechInput.inlineSetupError ?? null,
-    rawAudio: speechInput.rawAudio,
-    canRetry: canStartSpeech,
-    onStart: speechInput.start,
-    onCancel: speechInput.cancel,
-    onSkipPostProcessing: speechInput.skipPostProcessing,
-    onCancelDownload: () => void speechInput.setup.cancelDownload(),
-  });
+  const dictationMarker = useDictationMarker(speechInput.state);
   const isComposerCollapsedMobile =
     isMobileViewport &&
     keys.length === 0 &&
@@ -2478,14 +2469,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !hasMultilinePrompt &&
     pendingUserInputs.length === 0 &&
     dictationMarker === null &&
+    speechInput.state.phase === "idle" &&
+    !speechDownload &&
+    !speechInput.inlineSetupError &&
     !speechInput.setup.open;
   const showMobilePendingAnswerActions =
     isMobileViewport && !isComposerCollapsedMobile && activePendingProgress !== null;
   const speechControls =
-    showMic || speechInput.state.phase === "error" ? (
-      <ComposerSpeechButton
-        showTooltip={false}
-        download={speechDownload}
+    showMic || speechInput.state.phase === "error" || Boolean(speechInput.inlineSetupError) ? (
+      <ComposerVoiceStatusControl
+        ownerKey={voiceOwnerKey}
+        download={speechInput.rawAudio ? null : speechDownload}
+        setupError={speechInput.inlineSetupError ?? null}
+        canRetry={canStartSpeech}
         state={speechInput.state}
         shortcutLabel={dictationShortcutLabel}
         holdsSpace
@@ -2494,6 +2490,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onStart={speechInput.start}
         onPrewarm={speechInput.prewarm}
         onStop={speechInput.stop}
+        onCancel={speechInput.cancel}
+        onSkipPostProcessing={speechInput.skipPostProcessing}
+        onCancelDownload={() => void speechInput.setup.cancelDownload()}
       />
     ) : null;
 
@@ -5180,6 +5179,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       ) : undefined
                     }
                     dictationMarker={dictationMarker}
+                    voiceLevelSource={speechInput.levelSource}
                     transcriptDraft={speechInput.transcriptDraft}
                     disabled={
                       projectSelectionRequired ||

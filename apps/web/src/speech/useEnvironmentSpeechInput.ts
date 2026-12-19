@@ -771,6 +771,10 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     ...(owns && snapshot.transcriptDraft ? { transcriptDraft: snapshot.transcriptDraft } : {}),
     preview: state.phase === "recording" || state.phase === "transcribing" ? preview : null,
     level,
+    levelSource:
+      owns && session
+        ? { subscribe: session.subscribeLevel, getHistory: session.getLevelHistory }
+        : null,
     recordingStartedAt: owns ? snapshot.recordingStartedAt : null,
     draftHadText: owns && snapshot.draftHadText,
     preparing: state.phase === "preparing",
