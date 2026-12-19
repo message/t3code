@@ -1,6 +1,6 @@
 import { T, useGT } from "gt-react";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { useRef, type ComponentProps } from "react";
+import { CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
+import { useRef, useState, type ComponentProps } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import {
@@ -27,9 +27,20 @@ const TABLE_COPY_SERIALIZERS: Record<TableTextFormat, (table: Element) => string
 const renderTablePng = (table: HTMLTableElement) =>
   import("./tablePng").then((module) => module.renderTablePng(table));
 
-export function MarkdownTable({ children, ...props }: ComponentProps<"table">) {
+interface MarkdownTableProps extends ComponentProps<"table"> {
+  downloadAllCount?: number | undefined;
+  onDownloadAll?: (() => Promise<void>) | undefined;
+}
+
+export function MarkdownTable({
+  children,
+  downloadAllCount,
+  onDownloadAll,
+  ...props
+}: MarkdownTableProps) {
   const gt = useGT();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const {
     copyToClipboard,
     copyPngToClipboard,
@@ -40,9 +51,20 @@ export function MarkdownTable({ children, ...props }: ComponentProps<"table">) {
       reportMarkdownActionFailure({ operation: "copy-table", format }, cause),
   });
   const copyLabel = copied ? gt`Copied` : gt`Copy table`;
+  const canDownloadAll =
+    downloadAllCount !== undefined && downloadAllCount >= 2 && onDownloadAll !== undefined;
+  const downloadAllLabel = downloading
+    ? gt`Preparing archive…`
+    : gt`Download all ${{ count: downloadAllCount ?? 0 }} files`;
   // Insecure origins (plain http over a LAN or tailnet) have no async clipboard for images.
   const canCopyPng =
     typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
+
+  const handleDownloadAll = () => {
+    if (!onDownloadAll || downloading) return;
+    setDownloading(true);
+    void onDownloadAll().finally(() => setDownloading(false));
+  };
 
   const handleCopy = (format: TableTextFormat) => {
     const table = containerRef.current?.querySelector("table");
@@ -76,7 +98,25 @@ export function MarkdownTable({ children, ...props }: ComponentProps<"table">) {
         <table {...props}>{children}</table>
       </ScrollArea>
       {/* Stays within the row's px-1: the chat lane clips sideways overflow. */}
-      <div className="mt-0.5 -mx-1 flex items-center justify-end select-none">
+      <div className="mt-0.5 -mx-1 flex items-center justify-end gap-0.5 select-none">
+        {canDownloadAll ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={downloadAllLabel}
+                aria-busy={downloading || undefined}
+                disabled={downloading}
+                onClick={handleDownloadAll}
+              />
+            }
+            label={downloadAllLabel}
+          >
+            <DownloadIcon className="size-3" />
+          </SharedTooltipTrigger>
+        ) : null}
         <Menu>
           <SharedTooltipTrigger
             render={
