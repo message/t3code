@@ -30,7 +30,12 @@ import {
   type ComposerThreadDraftState,
   type DraftSessionState,
 } from "../../composerDraftStore";
-import { JUMP_HINT_SLOT_CLASS_NAME, JumpHintBadge, RelativeTimeLabel } from "./SidebarThreadRow";
+import {
+  draftSurfaceClassName,
+  JUMP_HINT_SLOT_CLASS_NAME,
+  JumpHintBadge,
+  RelativeTimeLabel,
+} from "./SidebarThreadRow";
 import {
   SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME,
   SidebarSectionToggle,

@@ -163,7 +163,6 @@ export function HighlightedTitle(props: {
     </View>
   );
 }
-const VISIBLE_ROW_LINES = ["top", "middle", "bottom"] as const;
 
 export interface ThreadRowPrDisplay {
   readonly icon: string;

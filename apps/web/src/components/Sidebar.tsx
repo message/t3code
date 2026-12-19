@@ -736,7 +736,6 @@ function useSidebarThreads(input: {
     visibleActiveThreads,
     inboxExpanded,
     toggleInbox: () => setInboxExpanded((value) => !value),
-    workingShelfEnabled,
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -1503,7 +1502,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleActiveThreads,
     inboxExpanded,
     toggleInbox,
-    workingShelfEnabled,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,

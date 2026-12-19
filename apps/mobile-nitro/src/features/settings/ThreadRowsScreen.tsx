@@ -473,15 +473,142 @@ export function ThreadRowsScreen() {
       </View>
       {belowFoldReady ? (
         <>
-      <GroupedSection
-        title={m(msg("Layout"))}
-        footer={m(msg("Tap any item to move it between lines, reorder it, or change its style."))}
-      >
-        {lines.map((line) => {
-          const tokens = sidebarRowLineTokens(rowLayout, line);
-          return (
-            <View
-              key={line}
+          <GroupedSection
+            title={m(msg("Layout"))}
+            footer={m(
+              msg("Tap any item to move it between lines, reorder it, or change its style."),
+            )}
+          >
+            {lines.map((line) => {
+              const tokens = sidebarRowLineTokens(rowLayout, line);
+              return (
+                <View
+                  key={line}
+                  layout={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    minHeight: 46,
+                    paddingLeft: 18,
+                    paddingRight: 18,
+                  }}
+                >
+                  <Text
+                    fontSize={13}
+                    fontWeight="medium"
+                    color={theme.secondary}
+                    layout={{ width: 56, paddingTop: 6 }}
+                  >
+                    {lineLabels[line]!}
+                  </Text>
+                  <View
+                    layout={{
+                      flex: 1,
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 6,
+                    }}
+                  >
+                    {tokens.length === 0 ? (
+                      <Text fontSize={13} color={theme.tertiary} layout={{ paddingTop: 6 }}>
+                        {line === "hidden"
+                          ? m(msg("No hidden items"))
+                          : m(msg({ context: "empty thread row line" })`Empty`)}
+                      </Text>
+                    ) : (
+                      tokens.map((token) => (
+                        <View
+                          key={token.key}
+                          layout={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 4,
+                            paddingLeft: 10,
+                            paddingRight: 8,
+                            paddingTop: 5,
+                            paddingBottom: 5,
+                            borderWidth: 1,
+                          }}
+                          style={{
+                            background: line === "hidden" ? theme.screen : theme.subtle,
+                            cornerRadius: 10,
+                            borderColor: theme.borderSubtle,
+                          }}
+                        >
+                          <Text
+                            fontSize={13}
+                            fontWeight="medium"
+                            color={line === "hidden" ? theme.secondary : theme.foreground}
+                            numberOfLines={1}
+                            iosRenderer="core-text"
+                          >
+                            {tokenShortLabel(token, m)}
+                          </Text>
+                          <Icon name="chevron.up.chevron.down" size={10} color={theme.tertiary} />
+                          <MenuOverlay
+                            items={chipMenuItems(line, token, tokens)}
+                            onSelect={(id) => handleChipAction(token, id)}
+                          />
+                        </View>
+                      ))
+                    )}
+                  </View>
+                  {line !== "hidden" ? (
+                    <View
+                      layout={{
+                        width: 44,
+                        height: 44,
+                        marginTop: -7,
+                        marginBottom: -7,
+                        marginRight: -7,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Icon name="ellipsis" size={16} color={theme.secondary} />
+                      <MenuOverlay
+                        accessibilityTitle={m(msg`Options for ${{ item: lineLabels[line]! }}`)}
+                        items={[
+                          {
+                            id: "spacer",
+                            title: m(msg("Add spacer")),
+                            systemImage: "plus",
+                            group: "layout",
+                            on: false,
+                          },
+                          ...(visibleLines.length > 1
+                            ? [
+                                {
+                                  id: "remove",
+                                  title: m(msg`Remove ${{ row: lineLabels[line]! }}`),
+                                  systemImage: "xmark",
+                                  group: "remove",
+                                  on: false,
+                                },
+                              ]
+                            : []),
+                        ]}
+                        onSelect={(id) => {
+                          if (id === "remove") {
+                            edit((current) => removeSidebarRowLine(current, line));
+                          } else if (id === "spacer") {
+                            edit(
+                              (current) =>
+                                insertSidebarRowSpacer(current, line, Number.POSITIVE_INFINITY)
+                                  .layout,
+                            );
+                          }
+                        }}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+            <Pressable
+              key="add-row"
+              onPress={() => edit(addSidebarRowLine)}
               layout={{
                 flexDirection: "row",
                 alignItems: "center",
@@ -492,196 +619,42 @@ export function ThreadRowsScreen() {
                 paddingRight: 18,
               }}
             >
-              <Text
-                fontSize={13}
-                fontWeight="medium"
-                color={theme.secondary}
-                layout={{ width: 56, paddingTop: 6 }}
-              >
-                {lineLabels[line]!}
+              <Icon name="plus" size={14} color={theme.primaryText} />
+              <Text fontSize={15} fontWeight="medium" color={theme.primaryText}>
+                {m(msg("Add row"))}
               </Text>
-              <View
-                layout={{
-                  flex: 1,
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: 6,
-                }}
-              >
-                {tokens.length === 0 ? (
-                  <Text fontSize={13} color={theme.tertiary} layout={{ paddingTop: 6 }}>
-                    {line === "hidden"
-                      ? m(msg("No hidden items"))
-                      : m(msg({ context: "empty thread row line" })`Empty`)}
-                  </Text>
-                ) : (
-                  tokens.map((token) => (
-                    <View
-                      key={token.key}
-                      layout={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 4,
-                        paddingLeft: 10,
-                        paddingRight: 8,
-                        paddingTop: 5,
-                        paddingBottom: 5,
-                        borderWidth: 1,
-                      }}
-                      style={{
-                        background: line === "hidden" ? theme.screen : theme.subtle,
-                        cornerRadius: 10,
-                        borderColor: theme.borderSubtle,
-                      }}
-                    >
-                      <Text
-                        fontSize={13}
-                        fontWeight="medium"
-                        color={line === "hidden" ? theme.secondary : theme.foreground}
-                        numberOfLines={1}
-                        iosRenderer="core-text"
-                      >
-                        {tokenShortLabel(token, m)}
-                      </Text>
-                      <Icon name="chevron.up.chevron.down" size={10} color={theme.tertiary} />
-                      <MenuOverlay
-                        items={chipMenuItems(line, token, tokens)}
-                        onSelect={(id) => handleChipAction(token, id)}
-                      />
-                    </View>
-                  ))
-                )}
-              </View>
-              {line !== "hidden" ? (
-                <View
-                  layout={{
-                    width: 44,
-                    height: 44,
-                    marginTop: -7,
-                    marginBottom: -7,
-                    marginRight: -7,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Icon name="ellipsis" size={16} color={theme.secondary} />
-                  <MenuOverlay
-                    accessibilityTitle={m(msg`Options for ${{ item: lineLabels[line]! }}`)}
-                    items={[
-                      {
-                        id: "spacer",
-                        title: m(msg("Add spacer")),
-                        systemImage: "plus",
-                        group: "layout",
-                        on: false,
-                      },
-                      ...(visibleLines.length > 1
-                        ? [
-                            {
-                              id: "remove",
-                              title: m(msg`Remove ${{ row: lineLabels[line]! }}`),
-                              systemImage: "xmark",
-                              group: "remove",
-                              on: false,
-                            },
-                          ]
-                        : []),
-                    ]}
-                    onSelect={(id) => {
-                      if (id === "remove") {
-                        edit((current) => removeSidebarRowLine(current, line));
-                      } else if (id === "spacer") {
-                        edit(
-                          (current) =>
-                            insertSidebarRowSpacer(current, line, Number.POSITIVE_INFINITY).layout,
-                        );
-                      }
-                    }}
-                  />
-                </View>
-              ) : null}
+            </Pressable>
+          </GroupedSection>
+          <View layout={{ gap: 8 }}>
+            <Text
+              fontSize={13}
+              fontWeight="semibold"
+              color={theme.secondary}
+              layout={{ paddingLeft: 16, paddingRight: 16 }}
+            >
+              {m(msg("Row height"))}
+            </Text>
+            <View layout={{ flexDirection: "row", gap: 12 }}>
+              <HeightChoiceCard
+                label={m(msg("Fit each thread"))}
+                sameHeight={false}
+                selected={!sameHeight}
+                onPress={() => setSameHeight(false)}
+              />
+              <HeightChoiceCard
+                label={m(msg("Same height"))}
+                sameHeight
+                selected={sameHeight}
+                onPress={() => setSameHeight(true)}
+              />
             </View>
-          );
-        })}
-        <Pressable
-          key="add-row"
-          onPress={() => edit(addSidebarRowLine)}
-          layout={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            minHeight: 46,
-            paddingLeft: 18,
-            paddingRight: 18,
-          }}
-        >
-          <Icon name="plus" size={14} color={theme.primaryText} />
-          <Text fontSize={15} fontWeight="medium" color={theme.primaryText}>
-            {m(msg("Add row"))}
-          </Text>
-        </Pressable>
-      </GroupedSection>
-      <View layout={{ gap: 8 }}>
-        <Text
-          fontSize={13}
-          fontWeight="semibold"
-          color={theme.secondary}
-          layout={{ paddingLeft: 16, paddingRight: 16 }}
-        >
-          {m(msg("Row height"))}
-        </Text>
-        <View layout={{ flexDirection: "row", gap: 12 }}>
-          <HeightChoiceCard
-            label={m(msg("Fit each thread"))}
-            sameHeight={false}
-            selected={!sameHeight}
-            onPress={() => setSameHeight(false)}
-          />
-          <HeightChoiceCard
-            label={m(msg("Same height"))}
-            sameHeight
-            selected={sameHeight}
-            onPress={() => setSameHeight(true)}
-          />
-        </View>
-      </View>
-      <Fragment>
-        <Button
-          label={m(msg("Reset to default"))}
-          tone="secondary"
-          disabled={isDefault}
-          onPress={() =>
-            void savePreferences({
-              threadRowLayout: {},
-              threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
-                readPreferences().threadRowLayoutSetAt,
-                new Date().toISOString(),
-              ),
-            })
-          }
-        />
-      </Fragment>
-      <GroupedSection
-        title={m(msg("Swipe actions"))}
-        footer={m(msg("A full swipe runs the first button. Snooze opens a time picker."))}
-      >
-        {swipeRows.map(({ slot, title, choices }) => (
-          <View key={slot}>
-            <GroupedRow
-              title={title}
-              detail={swipeLabels[swipes[slot]]}
-              accessory={<Icon name="chevron.up.chevron.down" size={12} color={theme.tertiary} />}
-            />
-            <MenuOverlay
-              accessibilityTitle={`${title}, ${swipeLabels[swipes[slot]]}`}
-              items={choices.map((id) => ({
-                id,
-                title: swipeLabels[id],
-                group: slot,
-                on: id === swipes[slot],
-              }))}
-              onSelect={(id) =>
+          </View>
+          <Fragment>
+            <Button
+              label={m(msg("Reset to default"))}
+              tone="secondary"
+              disabled={isDefault}
+              onPress={() =>
                 void savePreferences({
                   threadRowLayout: {},
                   threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
