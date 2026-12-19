@@ -695,6 +695,8 @@ function startAnnotation(
   let voiceBusy = false;
   let voiceAvailable = false;
   let voiceKeyCode: string | null = null;
+  let spaceHoldTimer: number | undefined;
+  let typeSpaceOnRelease = false;
   let pendingVoiceSubmission: PreviewAnnotationSubmission | null = null;
   let voiceSubmissionReady = false;
   const micIcon: Parameters<typeof createSvg>[1] = [
@@ -893,6 +895,12 @@ function startAnnotation(
       (!active || recording) && !voiceSettings && state.shortcutLabel
         ? `${label} (${state.shortcutLabel})`
         : label;
+    if (!active && !voiceSettings && voice?.spaceHold) {
+      voiceButton.title += `\n${voice.spaceHold.hint}`;
+      voiceButton.setAttribute("aria-description", voice.spaceHold.hint);
+    } else {
+      voiceButton.removeAttribute("aria-description");
+    }
     voiceButton.setAttribute("aria-label", label);
     if (phaseChanged)
       voiceButton.replaceChildren(
@@ -1798,7 +1806,20 @@ function startAnnotation(
   const onWindowFocus = (): void => {
     if (editor.style.display !== "none") sendVoice("focus");
   };
+  const clearSpaceHold = (): void => {
+    window.clearTimeout(spaceHoldTimer);
+    spaceHoldTimer = undefined;
+    typeSpaceOnRelease = false;
+  };
+  const typePendingSpace = (): void => {
+    if (typeSpaceOnRelease && shadowRoot.activeElement === comment) {
+      document.execCommand("insertText", false, " ");
+    }
+    clearSpaceHold();
+  };
   const onWindowBlur = (): void => {
+    clearSpaceHold();
+    voiceKeyCode = null;
     sendVoice("blur");
     clearHoverOutline();
   };
@@ -1812,6 +1833,7 @@ function startAnnotation(
   const teardown = (notifyMain: boolean): void => {
     if (finished) return;
     finished = true;
+    clearSpaceHold();
     rootResizeObserver.disconnect();
     restoreStyles();
     window.removeEventListener("pointermove", onPointerMove, true);
@@ -1850,15 +1872,25 @@ function startAnnotation(
   const onCancel = (): void => teardown(false);
   const onCaptured = (): void => teardown(false);
   const onVoiceKeyUp = (event: KeyboardEvent): void => {
-    if (!event.isTrusted || (event.code || event.key) !== voiceKeyCode) return;
+    if (!event.isTrusted) return;
+    if (event.code === "Space") typePendingSpace();
+    if ((event.code || event.key) !== voiceKeyCode) return;
     voiceKeyCode = null;
     event.preventDefault();
     event.stopImmediatePropagation();
     sendVoice("key", event);
   };
+  const canStartSpaceHold = () =>
+    voiceAvailable &&
+    !voiceSettings &&
+    !pendingCapture &&
+    voiceKeyCode === null &&
+    (voicePhase === "idle" || voicePhase === "error") &&
+    shadowRoot.activeElement === comment;
   const onKeyDown = (event: KeyboardEvent): void => {
     // Only the keyboard drives dictation; a page cannot synthesize the chord or Escape.
     if (voice && event.isTrusted && !event.isComposing && event.keyCode !== 229) {
+      if (event.code !== "Space") typePendingSpace();
       if (event.key === "Escape" && voiceBusy) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -1872,6 +1904,32 @@ function startAnnotation(
         event.stopImmediatePropagation();
         voiceKeyCode = event.code || event.key;
         sendVoice("key", event);
+        return;
+      }
+      if (
+        voice.spaceHold &&
+        voiceAvailable &&
+        !voiceSettings &&
+        shadowRoot.activeElement === comment &&
+        event.code === "Space" &&
+        !event.defaultPrevented &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      ) {
+        const canStart = !event.repeat && spaceHoldTimer === undefined && canStartSpaceHold();
+        const withholdSpace = !comment.value || comment.selectionStart !== comment.selectionEnd;
+        if (!canStart || withholdSpace) event.preventDefault();
+        if (canStart) {
+          typeSpaceOnRelease = withholdSpace;
+          spaceHoldTimer = window.setTimeout(() => {
+            clearSpaceHold();
+            if (!canStartSpaceHold()) return;
+            voiceKeyCode = "Space";
+            sendVoice("hold-space");
+          }, voice.spaceHold.delayMs);
+        }
         return;
       }
     }

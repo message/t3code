@@ -10,8 +10,7 @@ import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import { backgroundVoiceInput } from "./voiceInputSession";
 
 const HOLD_THRESHOLD_MS = 300;
-// A tap of Space stays a tap; only a held Space opens the microphone.
-const SPACE_HOLD_MS = 250;
+export const SPEECH_SPACE_HOLD_MS = 250;
 
 function shouldFinishDictationOnRelease(mode: "auto" | "hold" | "toggle", elapsedMs: number) {
   return mode === "hold" || (mode === "auto" && elapsedMs >= HOLD_THRESHOLD_MS);
@@ -29,6 +28,7 @@ type SpeechActions = {
 export type DictationKeyHandlers = {
   keydown(event: KeyboardEvent): void;
   keyup(event: KeyboardEvent): void;
+  holdSpace(): void;
   blur(): void;
 };
 
@@ -164,6 +164,20 @@ function beginHold(press: HoldPress) {
   press.view.addEventListener("blur", releaseHoldOnBlur);
 }
 
+function beginSpaceHold(view: Window, speech: SpeechActions) {
+  holdGeneration += 1;
+  beginHold({
+    view,
+    generation: holdGeneration,
+    code: "Space",
+    modifiers: [],
+    startedAt: performance.now(),
+    mode: "hold",
+    starting: speech.start(),
+    recording: speech.bindRecording(),
+  });
+}
+
 export function useDictationShortcut(input: ShortcutInput) {
   const view = useOwnerWindow();
   const id = useRef(Symbol("dictation-target"));
@@ -252,6 +266,13 @@ export function useDictationShortcut(input: ShortcutInput) {
     const unsubscribe = subscribeKeys?.({
       keydown: relay,
       keyup: relay,
+      holdSpace: () => {
+        const { speech, disabled } = current.current;
+        if (held || disabled || !speech.available || isCommandPaletteOpen(view)) return;
+        if (ownsShortcut(targets, id.current, view) && ![...targets.values()].some(isBusy)) {
+          beginSpaceHold(view, speech);
+        }
+      },
       blur: releaseHoldOnBlur,
     });
     view.addEventListener("keydown", onKeyDown, true);
@@ -272,7 +293,7 @@ export function useDictationShortcut(input: ShortcutInput) {
     if (!host) return;
     const doc = form?.ownerDocument ?? view.document;
     let timer: number | undefined;
-    // A press over a selection is held back; a tap then replaces it as typing would, in that editor only.
+    // A tap types the withheld space in the same editor once the press is known to be a tap.
     let typeOnReleaseIn: Element | undefined;
     const clearTimer = () => {
       view.clearTimeout(timer);
@@ -317,25 +338,15 @@ export function useDictationShortcut(input: ShortcutInput) {
       if (event.repeat || !idle || held !== null || pending) return;
       view.addEventListener("keyup", clearTimerOnRelease, true);
       view.addEventListener("blur", clearTimer);
-      typeOnReleaseIn = selected ? editor : undefined;
+      typeOnReleaseIn = selected || (textarea && empty) ? editor : undefined;
       timer = view.setTimeout(() => {
         clearTimer();
         const latest = current.current;
-        if (latest.disabled || !latest.speech.available) return;
+        if (held || latest.disabled || !latest.speech.available) return;
         if ([...(targetsByWindow.get(view)?.values() ?? [])].some(isBusy)) return;
         if (!editor.contains(doc.activeElement)) return;
-        holdGeneration += 1;
-        beginHold({
-          view,
-          generation: holdGeneration,
-          code: "Space",
-          modifiers: [],
-          startedAt: performance.now(),
-          mode: "hold",
-          starting: latest.speech.start(),
-          recording: latest.speech.bindRecording(),
-        });
-      }, SPACE_HOLD_MS);
+        beginSpaceHold(view, latest.speech);
+      }, SPEECH_SPACE_HOLD_MS);
     };
     host.addEventListener("keydown", onKeyDown as EventListener, true);
     return () => {

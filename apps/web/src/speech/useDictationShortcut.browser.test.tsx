@@ -4,7 +4,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { fakeTimers, render } from "../../test/render";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { useDictationSubmissionShortcut } from "./useDictationSubmissionShortcut";
-import { useDictationShortcut } from "./useDictationShortcut";
+import { useDictationShortcut, type DictationKeyHandlers } from "./useDictationShortcut";
 
 const settings = vi.hoisted(() => ({ mode: "hold" as "hold" | "auto" | "toggle" }));
 vi.mock("../hooks/useSettings", () => ({ useClientSettings: () => settings.mode }));
@@ -127,6 +127,25 @@ it("finishes a released hold after startup even if the chord was pressed again w
   await startup;
   expect(speech.start).toHaveBeenCalledOnce();
   expect(speech.stop).toHaveBeenCalledOnce();
+});
+
+it("finishes a preview Space hold released during preparation even in toggle mode", async () => {
+  const speech = actions(true, "toggle");
+  const startup = Promise.withResolvers<void>();
+  speech.start.mockReturnValue(startup.promise);
+  const stop = vi.fn(async () => {});
+  speech.bindRecording = () => ({ stop, cancel: () => {} });
+  const bindKeys = vi.fn((_handlers: DictationKeyHandlers) => () => {});
+  await using _screen = await render(<Probe speech={speech} subscribeKeys={bindKeys} />);
+
+  const handlers = bindKeys.mock.calls[0]![0];
+  handlers.holdSpace();
+  handlers.keyup(new KeyboardEvent("keyup", { code: "Space" }));
+  expect(speech.start).toHaveBeenCalledOnce();
+  expect(stop).not.toHaveBeenCalled();
+  startup.resolve();
+  await startup.promise;
+  expect(stop).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -288,11 +307,14 @@ it("records while Space is held in a plain textarea, and a tap or a filled draft
   expect(space("keydown")).toBe(false);
   space("keyup");
   vi.runAllTimers();
+  expect(field.value).toBe(" ");
   expect(speech.start).not.toHaveBeenCalled();
 
+  field.value = "";
   space("keydown");
   vi.runAllTimers();
   expect(speech.start).toHaveBeenCalledOnce();
+  expect(field.value).toBe("");
   space("keyup");
   await speech.start.mock.results[0]?.value;
   expect(speech.stop).toHaveBeenCalledOnce();

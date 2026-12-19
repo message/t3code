@@ -1,7 +1,13 @@
-import type { PreviewAnnotationPayload } from "@t3tools/contracts";
+import type {
+  DesktopPreviewAnnotationVoiceConfig,
+  DesktopPreviewAnnotationVoiceState,
+  PreviewAnnotationPayload,
+} from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import {
+  ANNOTATION_VOICE_EVENT_CHANNEL,
+  ANNOTATION_VOICE_STATE_CHANNEL,
   CANCEL_PICK_CHANNEL,
   ELEMENT_PICKED_CHANNEL,
   START_PICK_CHANNEL,
@@ -27,7 +33,7 @@ vi.mock("electron", () => ({
 
 vi.mock("./PageWorldBridge.ts", () => ({ pageWorld: { elementContext: pageElementContext } }));
 
-const startAnnotation = (): ShadowRoot => {
+const startAnnotation = (voice?: DesktopPreviewAnnotationVoiceConfig): ShadowRoot => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -45,7 +51,9 @@ const startAnnotation = (): ShadowRoot => {
     }
   }
   using attachShadow = vi.spyOn(Element.prototype, "attachShadow");
-  for (const listener of ipcListeners.get(START_PICK_CHANNEL) ?? []) listener({}, undefined, false);
+  for (const listener of ipcListeners.get(START_PICK_CHANNEL) ?? []) {
+    listener({}, undefined, false, voice);
+  }
   const shadowRoot = attachShadow.mock.results[0]?.value;
   if (!(shadowRoot instanceof ShadowRoot)) throw new Error("annotation overlay did not start");
   return shadowRoot;
@@ -121,6 +129,79 @@ it("keeps the tool while typing a tool key in the comment", () => {
   comment.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, composed: true }));
 
   expect(document.documentElement.getAttribute("data-t3code-annotation-tool")).toBe("select");
+});
+
+it("relays a held Space and its release only from trusted input in the annotation comment", () => {
+  using listeners = vi.spyOn(window, "addEventListener");
+  const voice = {
+    sessionId: "annotation",
+    shortcuts: [],
+    spaceHold: { delayMs: 250, hint: "Or hold Space in the draft" },
+  };
+  const shadowRoot = startAnnotation(voice);
+  using _overlay = {
+    [Symbol.dispose]: () => {
+      for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+    },
+  };
+  const state = {
+    tabId: "preview",
+    sessionId: voice.sessionId,
+    available: true,
+    phase: "idle",
+    status: null,
+    errorAction: null,
+    preview: null,
+    level: 0,
+    shortcutLabel: null,
+    freezesEditor: false,
+    blocksSubmission: false,
+    draft: null,
+  } satisfies DesktopPreviewAnnotationVoiceState;
+  for (const listener of ipcListeners.get(ANNOTATION_VOICE_STATE_CHANNEL) ?? [])
+    listener({}, state);
+  const comment = shadowRoot.querySelector("textarea")!;
+  comment.value = "Check this assumption";
+  ipcSend.calls.length = 0;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  using _timers = { [Symbol.dispose]: () => vi.useRealTimers() };
+  const pressSpace = (type: "keydown" | "keyup", isTrusted = true) => {
+    const listener = listeners.mock.calls.find(([name]) => name === type)?.[1];
+    if (typeof listener !== "function") throw new Error(`Missing ${type} listener`);
+    listener.call(window, {
+      type,
+      key: " ",
+      code: "Space",
+      isTrusted,
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    } as unknown as KeyboardEvent);
+  };
+  const voiceEvents = () =>
+    ipcSend.calls.filter(([channel]) => channel === ANNOTATION_VOICE_EVENT_CHANNEL);
+
+  pressSpace("keydown");
+  vi.advanceTimersByTime(voice.spaceHold.delayMs);
+  expect(voiceEvents()).toEqual([]);
+
+  comment.focus();
+  ipcSend.calls.length = 0;
+  pressSpace("keydown", false);
+  vi.advanceTimersByTime(voice.spaceHold.delayMs);
+  expect(voiceEvents()).toEqual([]);
+
+  pressSpace("keydown");
+  pressSpace("keyup");
+  vi.advanceTimersByTime(voice.spaceHold.delayMs);
+  expect(voiceEvents()).toEqual([]);
+
+  pressSpace("keydown");
+  vi.advanceTimersByTime(voice.spaceHold.delayMs);
+  pressSpace("keyup");
+  expect(voiceEvents()).toMatchObject([
+    [ANNOTATION_VOICE_EVENT_CHANNEL, { action: "hold-space", text: comment.value }],
+    [ANNOTATION_VOICE_EVENT_CHANNEL, { action: "key", keyboard: { type: "keyup", code: "Space" } }],
+  ]);
 });
 
 it("keeps only the well-typed fields of what the page reports about an element", async () => {

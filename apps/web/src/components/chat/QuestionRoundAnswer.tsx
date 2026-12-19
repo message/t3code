@@ -202,7 +202,6 @@ export function QuestionRoundAnswer({
       textareaRef={answerRef}
       onTextChange={writesOwn ? setOwn : setDraft}
       disabled={disabled || !editingField}
-      holdSpace
     >
       {(speech) => {
         const dictating = speech.blocksSubmission;
