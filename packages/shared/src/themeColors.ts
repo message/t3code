@@ -164,8 +164,11 @@ function deriveInlineCodeFor(colors: ThemeColors) {
   return deriveInlineCode(canvas, accentOnCanvas(colors.accent, canvas));
 }
 
+/** Alpha and hex rounding make a derived color differ from its stored copy by a unit or two. */
 function isSameThemeColor(first: string, second: string) {
-  return toCanonicalThemeColor(first) === toCanonicalThemeColor(second);
+  const a = parseThemeRgbColor(first, { r: 0, g: 0, b: 0 });
+  const b = parseThemeRgbColor(second, { r: 0, g: 0, b: 0 });
+  return Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 2;
 }
 
 function followInlineCode(
