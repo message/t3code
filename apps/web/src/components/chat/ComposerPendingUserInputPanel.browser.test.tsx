@@ -221,7 +221,6 @@ it("shows the next question from the top after the previous one was scrolled", a
         answers={{}}
         questionIndex={questionIndex}
         onToggleOption={vi.fn(() => true)}
-        onAdvance={vi.fn()}
         onDismiss={vi.fn()}
       />
     </div>

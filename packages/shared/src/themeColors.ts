@@ -104,7 +104,7 @@ export function themeColorToHex(value: string): string | null {
   return `${opaque}${alpha}`;
 }
 
-export const DEFAULT_SELECTION_ALPHA = 0.32;
+const DEFAULT_SELECTION_ALPHA = 0.32;
 
 /** `color` at `alpha`, so a role that overlays the sidebar follows the text color that drives it. */
 export function themeColorWithAlpha(color: string, alpha: number): string {
@@ -120,7 +120,7 @@ function isForegroundAtAlpha(role: string, foreground: string, alpha: number): b
   );
 }
 
-export function sidebarSectionRoles(sidebarForeground: string) {
+function sidebarSectionRoles(sidebarForeground: string) {
   return {
     sidebarSectionRule: themeColorWithAlpha(sidebarForeground, 0.14),
     sidebarCountBadge: themeColorWithAlpha(sidebarForeground, 0.1),

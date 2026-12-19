@@ -21,7 +21,6 @@ import {
   themeRelativeLuminance,
   themeRgbToHexColor,
   toCanonicalThemeColor,
-  themeColorWithAlpha,
   withLegacyRoleDefaults,
   THEME_BLACK_FOREGROUND,
   THEME_WHITE_FOREGROUND,
@@ -112,7 +111,6 @@ export const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
 const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
 
 const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
-export { themeColorWithAlpha };
 
 export const ThemePreference = Schema.String;
 export type ThemePreference = typeof ThemePreference.Type;

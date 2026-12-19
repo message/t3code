@@ -399,7 +399,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       submit(latestRef.current.input.readDraft().text);
       return;
     }
-    if (!latestRef.current.clientSettings.speechSendWhileRecording) {
+    if (!getClientSettings().speechSendWhileRecording) {
       if (owns && state.phase === "recording") void session.stop();
       return;
     }
