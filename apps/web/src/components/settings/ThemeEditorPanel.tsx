@@ -199,6 +199,12 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["quote"],
       },
       {
+        id: "horizontal-rule",
+        label: msg("Horizontal rule"),
+        role: "horizontalRule",
+        roles: ["horizontalRule"],
+      },
+      {
         id: "text-selection",
         label: msg("Selection background"),
         role: "selectionBackground",

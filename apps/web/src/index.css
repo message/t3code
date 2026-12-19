@@ -1343,6 +1343,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --inline-code: color-mix(in srgb, var(--update-foreground) 70%, var(--foreground));
   --inline-code-background: color-mix(in srgb, var(--update-foreground) 9%, transparent);
   --quote: currentcolor;
+  --horizontal-rule: color-mix(in srgb, var(--foreground) 14%, transparent);
   --terminal-background: var(--background);
   --terminal-foreground: var(--foreground);
   --terminal-cursor: rgb(38 56 78);
@@ -1555,6 +1556,7 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --inline-code: var(--app-theme-inline-code);
   --inline-code-background: var(--app-theme-inline-code-background);
   --quote: var(--app-theme-quote);
+  --horizontal-rule: var(--app-theme-horizontal-rule);
   --terminal-background: var(--app-theme-terminal-background);
   --terminal-foreground: var(--app-theme-terminal-foreground);
   --terminal-cursor: var(--app-theme-terminal-cursor);
@@ -2359,11 +2361,8 @@ code {
   border-inline-start-color: currentcolor;
 }
 
-/* Surface borders can blend into dark message bubbles; rules need a readable color. */
 :is(.chat-markdown, .composer-tiptap) hr {
-  @variant dark {
-    border-color: var(--contrast-muted-foreground);
-  }
+  border-color: var(--horizontal-rule);
 }
 
 .composer-tiptap hr {

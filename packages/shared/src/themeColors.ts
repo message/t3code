@@ -105,6 +105,7 @@ export function themeColorToHex(value: string): string | null {
 }
 
 const DEFAULT_SELECTION_ALPHA = 0.32;
+const DEFAULT_HORIZONTAL_RULE_ALPHA = 0.14;
 
 /** `color` at `alpha`, so a role that overlays the sidebar follows the text color that drives it. */
 export function themeColorWithAlpha(color: string, alpha: number): string {
@@ -207,6 +208,8 @@ export function withLegacyRoleDefaults(
     inlineCodeBackground:
       overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
+    horizontalRule:
+      overrides.horizontalRule ?? themeColorWithAlpha(text, DEFAULT_HORIZONTAL_RULE_ALPHA),
     settingsNavIcon: overrides.settingsNavIcon ?? colors.sidebarForeground,
     ...sidebarSectionRoles(colors.sidebarForeground),
     ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
@@ -234,6 +237,8 @@ export function withFileOverrides(
       overrides.selectionBackground ?? themeColorWithAlpha(derived.accent, DEFAULT_SELECTION_ALPHA),
     selectionForeground: overrides.selectionForeground ?? derived.text,
     fileLink: overrides.fileLink ?? derived.inlineCode,
+    horizontalRule:
+      overrides.horizontalRule ?? themeColorWithAlpha(derived.text, DEFAULT_HORIZONTAL_RULE_ALPHA),
     settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,
     ...sidebarSectionRoles(derived.sidebarForeground),
     ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
@@ -614,6 +619,10 @@ export function createVividThemeColors(
     codeForeground: themeRgbToThemeColor(textRgb),
     ...deriveInlineCode(canvasRgb, accentRgb),
     quote: themeRgbToThemeColor(textRgb),
+    horizontalRule: themeColorWithAlpha(
+      themeRgbToThemeColor(textRgb),
+      DEFAULT_HORIZONTAL_RULE_ALPHA,
+    ),
     searchMatchBackground: themeRgbToThemeColor(searchMatch),
     searchMatchForeground: themeRgbToThemeColor(readableThemeForeground(searchMatch)),
     searchMatchActiveBackground: themeRgbToThemeColor(searchMatchActive),
@@ -770,6 +779,13 @@ export function updateThemeColorFamily(
         toolbarForeground: normalized,
         toolbarControlForeground: normalized,
         quote: colors.quote === colors.text ? normalized : colors.quote,
+        ...(isForegroundAtAlpha(
+          colors.horizontalRule,
+          colors.text,
+          DEFAULT_HORIZONTAL_RULE_ALPHA,
+        ) && {
+          horizontalRule: themeColorWithAlpha(normalized, DEFAULT_HORIZONTAL_RULE_ALPHA),
+        }),
         selectionForeground:
           colors.selectionForeground === colors.text ? normalized : colors.selectionForeground,
       };
