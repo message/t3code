@@ -126,9 +126,10 @@ const inlineButtonVariants = cva(
         default: "text-foreground",
         muted: "text-muted-foreground hover:text-foreground",
         destructive: "text-destructive/80 hover:text-destructive",
-        picker: "gap-1 text-foreground hover:no-underline",
+        picker: "gap-1 text-foreground",
       },
       underline: {
+        none: "hover:no-underline",
         hover: "hover:underline",
         subtle: "underline decoration-foreground/28 hover:decoration-foreground",
       },
@@ -145,7 +146,14 @@ export function InlineButton({
   ...props
 }: useRender.ComponentProps<"button"> & VariantProps<typeof inlineButtonVariants>) {
   const defaultProps = {
-    className: cn(inlineButtonVariants({ tone, underline, touchTarget }), className),
+    className: cn(
+      inlineButtonVariants({
+        tone,
+        underline: underline ?? (tone === "picker" ? "none" : undefined),
+        touchTarget,
+      }),
+      className,
+    ),
     "data-slot": "inline-button",
     type: render ? undefined : ("button" as const),
   };
