@@ -468,6 +468,7 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     inlineCode,
     fileLink: inlineCode,
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
+    horizontalRule: themeColorWithAlpha(textHex, 0.14),
     ...(selectionBackground && {
       selectionBackground: themeColorWithAlpha(toHex(selectionBackground), selectionBackground.a),
     }),

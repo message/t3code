@@ -34,6 +34,8 @@ On web and desktop, choose **Create theme** in **Settings → Appearance** to ed
 
 In the advanced palette, **Selection background** and **Selected text color** control how selected text looks. The background defaults to a translucent accent and the text defaults to the theme's text color. In theme JSON, use `colors.selectionBackground` and `colors.selectionForeground`.
 
+**Horizontal rule** controls Markdown `---` dividers in chat and the composer (defaulting to a translucent text color). In theme JSON, use `colors.horizontalRule`.
+
 ### Custom CSS
 
 Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports.
