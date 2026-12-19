@@ -342,18 +342,18 @@ export function QuestionRoundAnswer({
                     size="sm"
                     variant="ghost-muted"
                     disabled={disabled}
-                    onClick={() => choose({ kind: "explain" })}
+                    onClick={() => choose({ kind: "skip" })}
                   >
-                    <T context="button: ask the agent to explain this question">Explain</T>
+                    <T context="button: leave this question for later">Skip</T>
                   </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost-muted"
                     disabled={disabled}
-                    onClick={() => choose({ kind: "skip" })}
+                    onClick={() => choose({ kind: "explain" })}
                   >
-                    <T context="button: leave this question for later">Skip</T>
+                    <T context="button: ask the agent to explain this question">Explain</T>
                   </Button>
                   {writesOwn ? null : (
                     <Button
