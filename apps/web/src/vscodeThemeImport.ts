@@ -424,6 +424,8 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     solidOver(canvas, "editor.findMatchHighlightBackground") ?? derived.searchMatchBackground;
   const searchMatchActiveBackground =
     solidOver(canvas, "editor.findMatchBackground") ?? derived.searchMatchActiveBackground;
+  const selectionBackground = parseVsCodeColor(colors["editor.selectionBackground"]);
+  const selectionForeground = parseVsCodeColor(colors["editor.selectionForeground"]);
 
   const textHex = readableOn(canvasHex, derived.text, "editor.foreground", "foreground");
 
@@ -455,6 +457,12 @@ export function parseVsCodeThemeFile(value: unknown, m: M = mSource): ThemeDefin
     inlineCode,
     fileLink: inlineCode,
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
+    ...(selectionBackground && {
+      selectionBackground: themeColorWithAlpha(toHex(selectionBackground), selectionBackground.a),
+    }),
+    selectionForeground: selectionForeground
+      ? themeColorWithAlpha(toHex(selectionForeground), selectionForeground.a)
+      : textHex,
     searchMatchBackground,
     searchMatchForeground: readableOn(
       searchMatchBackground,

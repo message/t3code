@@ -32,6 +32,8 @@ Sidebars, the right panel, and the terminal drawer open immediately by default. 
 
 On web and desktop, choose **Create theme** in **Settings → Appearance** to edit a palette, import a T3 Code or VS Code theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax colors.
 
+In the advanced palette, **Selection background** and **Selected text color** control how selected text looks. The background defaults to a translucent accent and the text defaults to the theme's text color. In theme JSON, use `colors.selectionBackground` and `colors.selectionForeground`.
+
 ### Custom CSS
 
 Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports.
