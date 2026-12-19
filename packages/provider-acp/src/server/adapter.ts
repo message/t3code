@@ -3519,6 +3519,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const continuationClosed = yield* Ref.make(false);
         // Quarantine stopped-run events so they cannot wake or attach to later runs.
         const stoppedRunQuarantine = yield* Ref.make(false);
+        const usageLimitSettled = yield* Ref.make(false);
         // Native subagents can outlive interrupts; carry lineage forward to finish their original turn items.
         const carryoverSubagents = yield* Ref.make<AcpCarryoverSubagents | null>(null);
         const handledBackgroundTaskIdsInActiveTurn = yield* Ref.make<ReadonlySet<string>>(
@@ -7755,6 +7756,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const offerContinuationRun = Effect.fnUntraced(function* (
           sessionId: string,
           source: "worker" | "provider" = "provider",
+          onWaiting?: (waiting: Deferred.Deferred<boolean>) => void,
         ) {
           if (continuationRequests === undefined) {
             return false;
@@ -7763,6 +7765,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             Effect.gen(function* () {
               if (yield* Ref.get(continuationClosed)) return Option.none();
               if (yield* Ref.get(stoppedRunQuarantine)) return Option.none();
+              if (yield* Ref.get(usageLimitSettled)) return Option.none();
               if (yield* Ref.get(continuationRequested)) {
                 // This completion piggybacks on the already-offered wake, so attach its ids to it.
                 const unassigned = yield* Ref.getAndSet(
@@ -7775,6 +7778,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     (current) => new Set([...current, ...unassigned]),
                   );
                 }
+                onWaiting?.(turnAttached);
                 return Option.none();
               }
               const route = yield* Ref.get(lastTurnRoute);
@@ -7790,6 +7794,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 reports,
                 { reports, offered: new Set(reports.keys()) },
               ]);
+              onWaiting?.(turnAttached);
               return Option.some({ route, generation, reports });
             }),
           );
@@ -7805,6 +7810,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const clearOwner = Effect.gen(function* () {
             if ((yield* Ref.get(continuationGeneration)) !== generation) return;
             yield* Ref.set(continuationRequested, false);
+            const waiting = turnAttached;
+            turnAttached = yield* Deferred.make<boolean>();
+            yield* Deferred.succeed(waiting, false);
             const ownedEndedIds = yield* Ref.getAndSet(
               activeContinuationEndedAwaitedIds,
               new Set(),
@@ -8034,6 +8042,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           const { projected: projectedDetachedUnawaitedTool, detachedAwaitedEnded } =
             yield* projectDetachedUnawaitedTool(notification, null);
+          if (yield* Ref.get(usageLimitSettled)) {
+            return {
+              buffered: false,
+              offerContinuation: false,
+              stopProcessing: true,
+              detachedAwaitedEnded,
+            };
+          }
           if (!acpPostSettleWakeEvidence(notification, flavor)) {
             return {
               buffered: false,
@@ -8265,9 +8281,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               Effect.gen(function* () {
                 if (yield* Ref.get(stoppedRunQuarantine)) return false;
                 if ((yield* Ref.get(activeTurn)) !== null) return null;
+                if (yield* Ref.get(usageLimitSettled)) return false;
                 const sessionId = yield* Ref.get(activeSessionId);
-                if (sessionId !== null) yield* offerContinuationRun(sessionId);
-                return turnAttached;
+                let wakeWaiter = turnAttached;
+                if (sessionId !== null) {
+                  yield* offerContinuationRun(sessionId, "provider", (waiting) => {
+                    wakeWaiter = waiting;
+                  });
+                }
+                return wakeWaiter;
               }),
             );
             if (Option.isNone(waiting)) return yield* Effect.never;
@@ -8524,6 +8546,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             } else if (
               context === null &&
               !(yield* Ref.get(stoppedRunQuarantine)) &&
+              !(yield* Ref.get(usageLimitSettled)) &&
               (acpRootSessionUpdateIngestsOutput(notification) ||
                 update.sessionUpdate === "user_message" ||
                 update.sessionUpdate === "user_message_chunk" ||
@@ -10766,6 +10789,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               Effect.gen(function* () {
                 yield* Ref.update(continuationGeneration, (value) => value + 1);
                 yield* Ref.set(stoppedRunQuarantine, false);
+                yield* Ref.set(usageLimitSettled, false);
                 yield* Ref.set(wakeBuffer, []);
                 yield* Ref.set(wakeReports, noWakeReports);
                 yield* Ref.set(continuationRequested, false);
@@ -11723,6 +11747,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 subagents: subagentsRequiringCarryover,
               });
             }
+          }
+          if (settledStatus === "failed" && failure?.class === "usage_limit") {
+            yield* continuationPermit.withPermit(
+              Effect.gen(function* () {
+                yield* Ref.update(continuationGeneration, (value) => value + 1);
+                yield* Ref.set(usageLimitSettled, true);
+                yield* Ref.set(wakeBuffer, []);
+                yield* Ref.set(wakeReports, noWakeReports);
+                yield* Ref.set(continuationRequested, false);
+              }),
+            );
           }
           yield* Ref.set(activeTurn, null);
           yield* reportRuntimeGone;
@@ -13122,6 +13157,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             yield* Ref.set(activeTurn, context);
             yield* Ref.set(lastPromptedTurn, context);
             yield* Ref.set(stoppedRunQuarantine, false);
+            yield* Ref.set(usageLimitSettled, false);
             const runningTurn = providerTurnPayload(context, "running", null);
             yield* emitProviderEvent({
               type: "provider_turn.updated",

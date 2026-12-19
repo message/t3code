@@ -2581,6 +2581,26 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         ...(notification === null ? {} : { notification }),
         dispatchIfCurrent: (dispatch) =>
           wake.dropped ? Effect.succeedNone : Effect.asSome(dispatch),
+        clearIfCurrent: Effect.fnUntraced(function* () {
+          const stopped = yield* lock.withPermit(
+            Effect.gen(function* () {
+              const index = state.wakes.indexOf(wake);
+              if (index < 0) return false;
+              const [removed] = state.wakes.splice(index, 1);
+              if (removed === undefined) return false;
+              discardWakes(state, [removed]);
+              yield* syncRosterAncestors(state);
+              if (removed.running) {
+                markUnsettled(state);
+                yield* client.session
+                  .interrupt({ sessionID: Session.ID.make(state.sessionId) })
+                  .pipe(Effect.timeout(INTERRUPT_TIMEOUT), Effect.ignore({ log: true }));
+              }
+              return true;
+            }),
+          );
+          if (stopped) yield* stopStrays(state);
+        }),
       });
     });
 

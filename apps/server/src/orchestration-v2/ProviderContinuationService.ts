@@ -264,6 +264,7 @@ export const layer = Layer.effectDiscard(
             ordinal: projection.messages.length + 1,
           }));
         const commandId = CommandId.make(`provider-continuation:${messageId}`);
+        let skipped = false;
         const dispatch = threads
           .dispatch({
             type: "message.dispatch",
@@ -282,7 +283,18 @@ export const layer = Layer.effectDiscard(
             // Only buffered wakes use creationSource "provider"; Claude would drain an empty buffer instead of prompting message_text.
             creationSource: request.delivery === "message_text" ? "server" : "provider",
           })
-          .pipe(Effect.tap((dispatched) => releaseIfNeverStarted(request, messageId, dispatched)));
+          .pipe(
+            Effect.tap((dispatched) => {
+              const accepted = dispatched.storedEvents.some(
+                ({ event }) =>
+                  (event.type === "run.created" && event.payload.userMessageId === messageId) ||
+                  (event.type === "message.updated" && event.payload.id === messageId),
+              );
+              if (accepted) return releaseIfNeverStarted(request, messageId, dispatched);
+              skipped = true;
+              return Effect.void;
+            }),
+          );
         // Catch after dispatchIfCurrent so adapters see raw failures first; clearIfCurrent is idempotent and covers others.
         const logInstanceDisabled = (
           error: ThreadManagementService.ThreadManagementProviderInstanceDisabledError,
@@ -303,13 +315,16 @@ export const layer = Layer.effectDiscard(
               ThreadManagementProviderInstanceDisabledError: logInstanceDisabled,
             }),
           );
-          return;
+        } else {
+          yield* request.dispatchIfCurrent(dispatch).pipe(
+            Effect.catchTags({
+              ThreadManagementProviderInstanceDisabledError: logInstanceDisabled,
+            }),
+          );
         }
-        yield* request.dispatchIfCurrent(dispatch).pipe(
-          Effect.catchTags({
-            ThreadManagementProviderInstanceDisabledError: logInstanceDisabled,
-          }),
-        );
+        if (skipped && request.clearIfCurrent !== undefined) {
+          yield* request.clearIfCurrent();
+        }
       },
     );
 
