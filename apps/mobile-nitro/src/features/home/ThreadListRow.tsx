@@ -1,3 +1,4 @@
+import { ThreadGroupTint } from "./ThreadGroupEditSheet.tsx";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
@@ -7,7 +8,8 @@ import {
   threadRuntimeCanArchive,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
+import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
@@ -32,10 +34,7 @@ import {
   type ThreadListThreadRow,
   type ThreadListVariant,
 } from "@t3tools/client-runtime/state/thread-list";
-import {
-  listedThreadGroups,
-  type ThreadGroupRow,
-} from "@t3tools/client-runtime/state/thread-groups";
+import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
 import {
   providerInstanceNameLabel,
@@ -100,7 +99,9 @@ import {
 import { threadPrBadge } from "./threadPrBadge.ts";
 import { rememberActiveThreadSearch } from "./threadSearchHistory.ts";
 import {
+  HighlightedTitle,
   renderThreadRowToken,
+  searchTitleParts,
   ThreadRowLines,
   type ThreadRowItemContent,
   TITLE_TEXT_LAYOUT,
@@ -381,6 +382,8 @@ export interface ThreadRowContext {
   readonly reorderSupported: boolean;
   readonly searchMatch: EnvironmentThreadSearchMatch | undefined;
   readonly searchQuery: string;
+  /** The typed search, which titles bold at once; searchQuery lags it until messages answer. */
+  readonly titleQuery: string;
   readonly rowLayout: SidebarRowLayout;
   readonly threadSwipes: ThreadSwipePreferences;
   readonly selected: boolean;
@@ -721,6 +724,7 @@ type CardContext = Pick<
   | "providerInstance"
   | "searchMatch"
   | "searchQuery"
+  | "titleQuery"
   | "rowLayout"
   | "selected"
   | "syncing"
@@ -848,6 +852,7 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         title: thread.title,
         titleColor: card.muteTitle ? tone.muted : tone.foreground,
         titleDimmed: thread.titleRegeneration != null,
+        searchQuery: context.titleQuery,
         recede: card.recede,
         fade: card.fade,
         project:
@@ -1022,6 +1027,7 @@ function defaultThreadCard(
 ) {
   const { thread, context, live } = props;
   const card = threadCardStatus(thread, props.wokeAt, context);
+  const cardTitleParts = searchTitleParts(thread.title, context.titleQuery);
   const pr = threadPrBadge(thread);
   const provider = threadCardProvider(thread, context);
   const fadeOpacity = card.fade ? FADE_OPACITY : 1;
@@ -1050,19 +1056,33 @@ function defaultThreadCard(
             )}
           </View>
         )}
-        <Text
-          fontSize={16}
-          lineHeight={TITLE_LINE_HEIGHT}
-          fontWeight={card.recede ? "regular" : "medium"}
-          color={card.muteTitle ? tone.muted : tone.foreground}
-          numberOfLines={2}
-          layout={CARD_TITLE_LAYOUT}
-          style={
-            card.fade || thread.titleRegeneration != null ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE
-          }
-        >
-          {thread.title}
-        </Text>
+        {cardTitleParts === null ? (
+          <Text
+            fontSize={16}
+            lineHeight={TITLE_LINE_HEIGHT}
+            fontWeight={card.recede ? "regular" : "medium"}
+            color={card.muteTitle ? tone.muted : tone.foreground}
+            numberOfLines={2}
+            layout={CARD_TITLE_LAYOUT}
+            style={
+              card.fade || thread.titleRegeneration != null ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE
+            }
+          >
+            {thread.title}
+          </Text>
+        ) : (
+          <View layout={FLEX_ONE_LAYOUT}>
+            <HighlightedTitle
+              parts={cardTitleParts}
+              color={card.muteTitle ? tone.muted : tone.foreground}
+              style={
+                card.fade || thread.titleRegeneration != null
+                  ? OPACITY_DIM_STYLE
+                  : OPACITY_FULL_STYLE
+              }
+            />
+          </View>
+        )}
         <View layout={STATUS_CLUSTER_LAYOUT}>
           {props.hasQueuedMessages ? (
             <Icon name="tray.and.arrow.up" size={12} color={tone.muted} opacity={fadeOpacity} />
@@ -1258,6 +1278,7 @@ function ThreadListRowView(props: ThreadRowData) {
   const triageOnly = !denied && !canOperate;
 
   const regenerating = thread.titleRegeneration != null;
+  const folderTitleParts = searchTitleParts(thread.title, context.titleQuery);
 
   // The snooze gate only changes at the queued-turn grace expiry, so wake just past it.
   const snoozeGateExpiryMs = context.snoozeSupported
@@ -1406,9 +1427,9 @@ function ThreadListRowView(props: ThreadRowData) {
     }
     if (id.startsWith("group:join:")) {
       const groupId = id.slice("group:join:".length);
-      const group = listedThreadGroups(
-        appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-      ).find((candidate) => candidate.id === groupId);
+      const group = appAtomRegistry
+        .get(environmentThreadShells.listedThreadGroupsAtom)
+        .find((candidate) => candidate.id === groupId);
       if (group) joinThreadGroup(thread, group);
       return;
     }
@@ -1447,8 +1468,7 @@ function ThreadListRowView(props: ThreadRowData) {
     const canMoveWorkspace =
       moveWorkspacePermitted &&
       config?.environment.capabilities.threadWorkspaceMoves === true &&
-      thread.lineage.relationshipToParent !== "subagent" &&
-      threadCanStartHandoff(thread.handoff) &&
+      threadCanChangeProject(thread) &&
       thread.archivedAt === null;
     const canContinueElsewhere =
       handoffPermitted &&
@@ -1457,7 +1477,7 @@ function ThreadListRowView(props: ThreadRowData) {
       thread.handoff?.state !== "departing";
     const canGroupThreads = canOperate && config?.settings.threadGroupsEnabled === true;
     const threadGroups = canGroupThreads
-      ? listedThreadGroups(appAtomRegistry.get(environmentThreadShells.threadShellsAtom))
+      ? appAtomRegistry.get(environmentThreadShells.listedThreadGroupsAtom)
       : [];
     const snoozeEntries = resolveSnoozeMenu(swipeActions, snoozeGateNow)?.entries ?? [];
     const menu = threadRowMenu({
@@ -1474,6 +1494,7 @@ function ThreadListRowView(props: ThreadRowData) {
       canMoveWorkspace,
       canContinueElsewhere,
       canTurnIntoProject:
+        thread.lineage.sideChat !== true &&
         thread.worktreePath !== null &&
         project?.isScratch === true &&
         config?.environment.capabilities.threadProjectFromScratch === true,
@@ -1577,6 +1598,7 @@ function ThreadListRowView(props: ThreadRowData) {
             scope: firstIssue.scope,
             issueKey: firstIssue.key,
             title: firstIssue.title,
+            url: firstIssue.url,
           });
         };
   const live: ThreadCardLive = {
@@ -1723,19 +1745,29 @@ function ThreadListRowView(props: ThreadRowData) {
           </>
         )}
         <View layout={FLEX_ONE_LAYOUT}>
-          <Text
-            fontSize={16}
-            lineHeight={TITLE_LINE_HEIGHT}
-            fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
-            color={
-              tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
-            }
-            numberOfLines={1}
-            iosRenderer="core-text"
-            style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
-          >
-            {thread.title}
-          </Text>
+          {folderTitleParts === null ? (
+            <Text
+              fontSize={16}
+              lineHeight={TITLE_LINE_HEIGHT}
+              fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
+              color={
+                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
+              }
+              numberOfLines={1}
+              iosRenderer="core-text"
+              style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
+            >
+              {thread.title}
+            </Text>
+          ) : (
+            <HighlightedTitle
+              parts={folderTitleParts}
+              color={
+                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
+              }
+              style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
+            />
+          )}
           {context.searchMatch === undefined ? null : (
             <SearchMatchExcerpt
               match={context.searchMatch}
@@ -1815,6 +1847,13 @@ function ThreadListRowView(props: ThreadRowData) {
       : rowStyles.screenBg;
   const rowContent = (
     <>
+      {outline?.color ? (
+        <ThreadGroupTint
+          color={outline.color}
+          end={item.item.groupEnd === true}
+          inset={sidebarPane ? 0 : 8}
+        />
+      ) : null}
       {grouped ? (
         <ThreadGroupRail
           end={item.item.groupEnd === true}
@@ -2016,7 +2055,7 @@ function threadRowMenu(input: {
       ]
     : [];
   const secondaryMeta: RowMenuAction[] = [
-    ...(thread.latestRun?.completedAt != null && threadRuntimeCanArchive(thread.runtime)
+    ...(canMarkThreadUnread(thread)
       ? [{ id: "mark-unread", title: m(msg("Mark unread")), image: "envelope.badge" }]
       : []),
     ...(context.titleRegenerationSupported

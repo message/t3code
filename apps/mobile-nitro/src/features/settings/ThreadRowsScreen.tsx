@@ -38,7 +38,7 @@ import {
 } from "@t3tools/client-runtime/thread-row-preview-threads";
 import { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
@@ -265,13 +265,24 @@ export function ThreadRowsScreen() {
     primaryEnvironment?.environmentLabel ?? m(msg({ context: "sample machine name" })`Workstation`);
   const remoteLabel = m(msg({ context: "sample machine name" })`Studio Mac`);
   const showsEnvironments = several ?? environments.length > 1;
-  const samples = previewThreads({
-    environmentId: SAMPLE_ENVIRONMENT_ID,
-    providerInstanceId: previewProviders[0]?.instanceId ?? FALLBACK_PROVIDER_INSTANCE_ID,
-    resolve: m,
-    now: previewNow,
-    random: seed === null ? null : seededPreviewRandom(seed),
-  });
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setBelowFoldReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  const previewProviderInstanceId =
+    previewProviders[0]?.instanceId ?? FALLBACK_PROVIDER_INSTANCE_ID;
+  const samples = useMemo(
+    () =>
+      previewThreads({
+        environmentId: SAMPLE_ENVIRONMENT_ID,
+        providerInstanceId: previewProviderInstanceId,
+        resolve: m,
+        now: previewNow,
+        random: seed === null ? null : seededPreviewRandom(seed),
+      }),
+    [previewProviderInstanceId, m, previewNow, seed],
+  );
   const randomizeLabel = m(msg({ context: "make a new random set of sample threads" })`Randomize`);
 
   const chipMenuItems = (
@@ -447,6 +458,7 @@ export function ThreadRowsScreen() {
                       ),
                       searchMatch: undefined,
                       searchQuery: "",
+                      titleQuery: "",
                       rowLayout,
                       selected,
                     },
@@ -459,6 +471,8 @@ export function ThreadRowsScreen() {
           })}
         </GroupedSection>
       </View>
+      {belowFoldReady ? (
+        <>
       <GroupedSection
         title={m(msg("Layout"))}
         footer={m(msg("Tap any item to move it between lines, reorder it, or change its style."))}
@@ -470,12 +484,12 @@ export function ThreadRowsScreen() {
               key={line}
               layout={{
                 flexDirection: "row",
-                alignItems: "flex-start",
-                gap: 10,
-                paddingLeft: 16,
-                paddingRight: 14,
-                paddingTop: 12,
-                paddingBottom: 12,
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                minHeight: 46,
+                paddingLeft: 18,
+                paddingRight: 18,
               }}
             >
               <Text
@@ -669,20 +683,54 @@ export function ThreadRowsScreen() {
               }))}
               onSelect={(id) =>
                 void savePreferences({
-                  threadSwipes: changeThreadSwipe(readPreferences().threadSwipes, slot, id),
+                  threadRowLayout: {},
+                  threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
+                    readPreferences().threadRowLayoutSetAt,
+                    new Date().toISOString(),
+                  ),
                 })
               }
             />
-          </View>
-        ))}
-        {!hasDefaultThreadSwipes(swipes) ? (
-          <GroupedRow
-            title={m(msg("Reset swipe actions"))}
-            tint={theme.primaryText}
-            onPress={() => void savePreferences({ threadSwipes: DEFAULT_THREAD_SWIPES })}
-          />
-        ) : null}
-      </GroupedSection>
+          </Fragment>
+          <GroupedSection
+            title={m(msg("Swipe actions"))}
+            footer={m(msg("A full swipe runs the first button. Snooze opens a time picker."))}
+          >
+            {swipeRows.map(({ slot, title, choices }) => (
+              <View key={slot}>
+                <GroupedRow
+                  title={title}
+                  detail={swipeLabels[swipes[slot]]}
+                  accessory={
+                    <Icon name="chevron.up.chevron.down" size={12} color={theme.tertiary} />
+                  }
+                />
+                <MenuOverlay
+                  accessibilityTitle={`${title}, ${swipeLabels[swipes[slot]]}`}
+                  items={choices.map((id) => ({
+                    id,
+                    title: swipeLabels[id],
+                    group: slot,
+                    on: id === swipes[slot],
+                  }))}
+                  onSelect={(id) =>
+                    void savePreferences({
+                      threadSwipes: changeThreadSwipe(readPreferences().threadSwipes, slot, id),
+                    })
+                  }
+                />
+              </View>
+            ))}
+            {!hasDefaultThreadSwipes(swipes) ? (
+              <GroupedRow
+                title={m(msg("Reset swipe actions"))}
+                tint={theme.primaryText}
+                onPress={() => void savePreferences({ threadSwipes: DEFAULT_THREAD_SWIPES })}
+              />
+            ) : null}
+          </GroupedSection>
+        </>
+      ) : null}
     </SettingsPage>
   );
 }
