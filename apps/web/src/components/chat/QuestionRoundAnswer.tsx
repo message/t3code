@@ -108,7 +108,7 @@ export function QuestionRoundAnswer({
     });
 
   const choose = (next: RoundAnswer) => {
-    if (disabled || (incomplete && next.kind !== "skip")) return;
+    if (disabled || (incomplete && next.kind !== "skip" && next.kind !== "explain")) return;
     const nextAnswers = { ...answers, [question.label]: next };
     const nextOpen = rest[0];
     update(messageId, {
@@ -299,6 +299,15 @@ export function QuestionRoundAnswer({
               ) : null}
               {draft === undefined ? (
                 <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost-muted"
+                    disabled={disabled}
+                    onClick={() => choose({ kind: "explain" })}
+                  >
+                    <T context="button: ask the agent to explain this question">Explain</T>
+                  </Button>
                   <Button
                     type="button"
                     size="sm"

@@ -5,7 +5,12 @@ import { cn } from "~/lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import { capitalize, reasonOnly, type RoundAnswer, type RoundQuestion } from "./questionRound";
 import { QuestionRoundAnswer } from "./QuestionRoundAnswer";
-import { RecommendationBox, RecommendedReason, RecommendedTag } from "./QuestionRoundParts";
+import {
+  CollapsibleRoundAnswer,
+  RecommendationBox,
+  RecommendedReason,
+  RecommendedTag,
+} from "./QuestionRoundParts";
 import { useQuestionRoundStore } from "./questionRoundStore";
 
 const FIRST_QUESTION = /^❓/m;
@@ -38,6 +43,7 @@ function answerText(question: RoundQuestion, answer: RoundAnswer): string | null
     case "edit":
       return answer.text;
     case "skip":
+    case "explain":
       return null;
   }
 }
@@ -119,14 +125,20 @@ export function QuestionRoundBody({
                     {question.title}
                   </span>
                 </h4>
-                {given === null ? (
+                {answer?.kind === "skip" ? (
                   <p className="text-muted-foreground text-sm">
                     <T>Skipped</T>
                   </p>
-                ) : given !== undefined ? (
+                ) : answer?.kind === "explain" ? (
+                  <p className="text-muted-foreground text-sm">
+                    <T>Asked to explain</T>
+                  </p>
+                ) : given !== undefined && given !== null ? (
                   <div className="flex gap-2 text-sm">
                     <span aria-hidden>💬</span>
-                    {md(given, "text-foreground/85")}
+                    <CollapsibleRoundAnswer>
+                      {md(given, "text-foreground/85")}
+                    </CollapsibleRoundAnswer>
                   </div>
                 ) : (
                   <>

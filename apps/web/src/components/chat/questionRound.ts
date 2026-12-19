@@ -29,7 +29,8 @@ export type RoundAnswer =
       readonly own: string;
     }
   | { readonly kind: "edit"; readonly text: string }
-  | { readonly kind: "skip" };
+  | { readonly kind: "skip" }
+  | { readonly kind: "explain" };
 
 /** "❓ **Q1** - **Title**:", "❓ **Q1 — Title**", "### Q1: Title": agents drift from the template. */
 const QUESTION_START =
@@ -220,7 +221,7 @@ export function formatRoundAnswers(
   { earlier = false }: { readonly earlier?: boolean } = {},
 ): string {
   const body = questions
-    .map(({ label, recommendation }) => {
+    .map(({ label, recommendation, options }) => {
       const answer = answers[label];
       switch (answer?.kind) {
         case "accept":
@@ -232,6 +233,10 @@ export function formatRoundAnswers(
         }
         case "edit":
           return `${label}: ${answer.text.trim()}`;
+        case "explain": {
+          const scope = options.length > 0 ? " between the options" : "";
+          return `${label}: please explain this question in more detail and plain language (ELI5), with concrete examples and tradeoffs${scope}; don't treat it as answered yet`;
+        }
         default:
           return `${label}: skipping for now; don't treat it as agreement, come back to it later`;
       }

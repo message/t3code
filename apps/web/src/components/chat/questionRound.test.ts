@@ -197,3 +197,19 @@ it("names the round when answering one that newer messages followed", () => {
     'Answers to your earlier questions (Q1 "Where does it live?"):\n\nQ1: Server.\n\nQ2: Yes.',
   );
 });
+
+it("formats explain requests alongside answers in the round summary", () => {
+  const questions = parseQuestionRound(ROUND)!;
+  expect(formatRoundAnswers(questions, { Q1: { kind: "explain" }, Q2: { kind: "explain" } })).toBe(
+    "Q1: please explain this question in more detail and plain language (ELI5), with concrete examples and tradeoffs between the options; don't treat it as answered yet\n\nQ2: please explain this question in more detail and plain language (ELI5), with concrete examples and tradeoffs; don't treat it as answered yet",
+  );
+  expect(
+    formatRoundAnswers(
+      questions,
+      { Q1: { kind: "edit", text: "Server." }, Q2: { kind: "explain" } },
+      { earlier: true },
+    ),
+  ).toBe(
+    'Answers to your earlier questions (Q1 "Where does it live?"):\n\nQ1: Server.\n\nQ2: please explain this question in more detail and plain language (ELI5), with concrete examples and tradeoffs; don\'t treat it as answered yet',
+  );
+});
