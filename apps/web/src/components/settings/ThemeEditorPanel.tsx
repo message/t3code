@@ -215,6 +215,18 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["fileLink"],
       },
       {
+        id: "git-commit",
+        label: msg("Git commit"),
+        role: "gitCommit",
+        roles: ["gitCommit"],
+      },
+      {
+        id: "git-reference",
+        label: msg("Git reference"),
+        role: "gitReference",
+        roles: ["gitReference"],
+      },
+      {
         id: "quote",
         label: msg("Quote"),
         role: "quote",

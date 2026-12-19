@@ -5,9 +5,12 @@ import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { clientHostEnvironmentAtom } from "../state/clientHostEnvironment";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
 import {
+  bareInlineCodeCommitSha,
   bareInlineCodeFileName,
   isMarkdownFileLinkLabel,
   isWindowsDrivePathHref,
+  matchInlineCodeIssueReferences,
+  matchPlainTextGitReferences,
   shouldRenderMarkdownImageAsFileLink,
   extractInlineCodeSpans,
   encodeMarkdownLinkBoundaryWhitespace,
@@ -81,7 +84,10 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import React, {
+  Children,
   Suspense,
+  cloneElement,
+  isValidElement,
   type ComponentProps,
   type ClipboardEvent as ReactClipboardEvent,
   use,
@@ -106,6 +112,12 @@ import {
   renderCodexInlineDirectivesAsMarkdown,
 } from "../markdown/markdownText";
 import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
+import {
+  GitCommitRef,
+  GitInlineCodeWithIssueReferences,
+  GitIssueReferenceLink,
+  type GitInlineReferenceContext,
+} from "./chat/GitInlineReference";
 import {
   resolveMarkdownMediaPreview,
   type ExpandedImagePreview,
@@ -773,6 +785,7 @@ function useChatMarkdownState(
     headingLevelOffset = 0,
     sourceControlMedia = false,
     sourceControlMediaRepository,
+    extensions,
   }: ChatMarkdownProps,
   streamingBlocks: MarkdownStreamBlocks | null | undefined,
 ) {
@@ -928,6 +941,20 @@ function useChatMarkdownState(
         : revealInFileExplorerLabelForOs(revealInFileManager, messages);
   const projects = useProjects();
   const issueProjects = projects.filter((project) => project.environmentId === environmentId);
+  const threadProjectId = threadRef ? readThreadShell(threadRef)?.projectId : undefined;
+  const changeRequestGitContext =
+    extensions?.changeRequest !== undefined
+      ? extensions.changeRequest
+      : sourceControlMedia
+        ? null
+        : undefined;
+  const repositoryIdentity =
+    changeRequestGitContext !== undefined || !threadRef
+      ? undefined
+      : projects.find(
+          (project) =>
+            project.environmentId === threadRef.environmentId && project.id === threadProjectId,
+        )?.repositoryIdentity;
   const resolvedStreamingBlocks =
     streamingBlocks !== undefined
       ? streamingBlocks
@@ -1372,6 +1399,25 @@ function useChatMarkdownState(
     );
   };
 
+  const gitInlineContext: GitInlineReferenceContext = {
+    cwd,
+    environmentId,
+    threadRef,
+    getPanelRoot: threadPanelRoot,
+    repositoryIdentity,
+    ...(changeRequestGitContext !== undefined ? { changeRequest: changeRequestGitContext } : {}),
+    projects,
+    issueProjects,
+    issueTrackers,
+    pullRequestsEnabled,
+    issuesEnabled,
+    openChangeRequestLink,
+    openIssueLink,
+    startDeferredLinkOpen,
+    openDeferredMarkdownLink,
+    openExternalLink,
+  };
+
   const componentState = {
     agentDirectories,
     canOperateHost,
@@ -1382,6 +1428,7 @@ function useChatMarkdownState(
     expandMedia,
     fileLinkChip,
     findWorkspaceFileMatch,
+    gitInlineContext,
     sourceControlMedia,
     sourceControlMediaRepository,
     renderContextReference,
@@ -1474,8 +1521,10 @@ function MarkdownCode({
     inlineCodeFileLinkMetaByText,
     environmentId,
     fileLinkChip,
+    gitInlineContext,
     windowsDrivePaths,
   } = use(ChatMarkdownRendererContext);
+  const inMarkdownLink = use(MarkdownLinkContext);
   if (node?.properties?.dataInlineCode != null) {
     const codeText = nodeToPlainText(children);
     const fileLinkMeta =
@@ -1508,6 +1557,41 @@ function MarkdownCode({
           {children}
         </BareFileNameCode>
       );
+    }
+    if (!inMarkdownLink) {
+      const commitSha = bareInlineCodeCommitSha(codeText);
+      if (commitSha !== null && cwd && environmentId !== null) {
+        return (
+          <GitCommitRef
+            sha={commitSha}
+            displayText={codeText.trim()}
+            copyMarkdown={`\`${codeText}\``}
+            context={gitInlineContext}
+            fallback={
+              <code {...props} className={className}>
+                {children}
+              </code>
+            }
+          />
+        );
+      }
+      if (
+        gitInlineContext.repositoryIdentity != null ||
+        gitInlineContext.changeRequest?.autolinks != null
+      ) {
+        const issueMatches = matchInlineCodeIssueReferences(codeText);
+        if (issueMatches.length > 0) {
+          return (
+            <GitInlineCodeWithIssueReferences
+              codeText={codeText}
+              matches={issueMatches}
+              context={gitInlineContext}
+              codeProps={props}
+              className={className}
+            />
+          );
+        }
+      }
     }
   }
   return (
@@ -1586,10 +1670,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
     return <div {...props}>{children}</div>;
   },
   p: function MarkdownParagraph({ node: _node, children, ...props }) {
-    const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const { skills, threadRef, environmentId, gitInlineContext } = use(ChatMarkdownRendererContext);
     return (
       <p {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+        {renderChatInlineMarkdownChildren(
+          children,
+          skills,
+          threadRef,
+          environmentId,
+          gitInlineContext,
+        )}
       </p>
     );
   },
@@ -1630,26 +1720,44 @@ const CHAT_MARKDOWN_COMPONENTS = {
     );
   },
   li: function MarkdownListItem({ node: _node, children, ...props }) {
-    const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const { skills, threadRef, environmentId, gitInlineContext } = use(ChatMarkdownRendererContext);
     return (
       <li {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+        {renderChatInlineMarkdownChildren(
+          children,
+          skills,
+          threadRef,
+          environmentId,
+          gitInlineContext,
+        )}
       </li>
     );
   },
   th: function MarkdownTableHeaderCell({ node: _node, children, ...props }) {
-    const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const { skills, threadRef, environmentId, gitInlineContext } = use(ChatMarkdownRendererContext);
     return (
       <th {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+        {renderChatInlineMarkdownChildren(
+          children,
+          skills,
+          threadRef,
+          environmentId,
+          gitInlineContext,
+        )}
       </th>
     );
   },
   td: function MarkdownTableCell({ node: _node, children, ...props }) {
-    const { skills, threadRef, environmentId } = use(ChatMarkdownRendererContext);
+    const { skills, threadRef, environmentId, gitInlineContext } = use(ChatMarkdownRendererContext);
     return (
       <td {...props}>
-        {renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId)}
+        {renderChatInlineMarkdownChildren(
+          children,
+          skills,
+          threadRef,
+          environmentId,
+          gitInlineContext,
+        )}
       </td>
     );
   },
@@ -2482,17 +2590,114 @@ function markdownRenderer(markdown: MarkdownParseOptions) {
 
 type ChatMarkdownComponentState = ReturnType<typeof useChatMarkdownState>["componentState"];
 
+function renderChatInlineMarkdownChildren(
+  children: ReactNode,
+  skills: ReadonlyArray<ProviderMentionSkill>,
+  threadRef: ScopedThreadRef | undefined,
+  environmentId: EnvironmentId | null,
+  gitContext: GitInlineReferenceContext,
+): ReactNode {
+  const canLookupCommits = Boolean(gitContext.cwd) && environmentId !== null;
+  const hasRepository =
+    gitContext.repositoryIdentity != null || gitContext.changeRequest?.autolinks != null;
+  if (!canLookupCommits && !hasRepository) {
+    return renderSkillInlineMarkdownChildren(children, skills, threadRef, environmentId);
+  }
+  return Children.map(children, (child) => {
+    if (typeof child === "string") {
+      const matches = matchPlainTextGitReferences(child).filter((match) =>
+        match.kind === "commit" ? canLookupCommits : hasRepository,
+      );
+      if (matches.length === 0) {
+        return renderSkillInlineMarkdownChildren(child, skills, threadRef, environmentId);
+      }
+      const nodes: ReactNode[] = [];
+      let cursor = 0;
+      for (const match of matches) {
+        if (match.start < cursor) continue;
+        if (match.start > cursor) {
+          nodes.push(
+            renderSkillInlineMarkdownChildren(
+              child.slice(cursor, match.start),
+              skills,
+              threadRef,
+              environmentId,
+            ),
+          );
+        }
+        nodes.push(
+          match.kind === "commit" ? (
+            <GitCommitRef
+              key={`${match.start}:commit:${match.sha}`}
+              sha={match.sha}
+              displayText={match.text}
+              copyMarkdown={match.text}
+              context={gitContext}
+              fallback={match.text}
+            />
+          ) : (
+            <GitIssueReferenceLink
+              key={`${match.start}:ref:${match.text}`}
+              label={match.text}
+              repository={match.repository}
+              number={match.number}
+              context={gitContext}
+            />
+          ),
+        );
+        cursor = match.end;
+      }
+      if (cursor < child.length) {
+        nodes.push(
+          renderSkillInlineMarkdownChildren(child.slice(cursor), skills, threadRef, environmentId),
+        );
+      }
+      return <>{nodes}</>;
+    }
+    if (!isValidElement<{ children?: ReactNode; node?: { tagName?: string } }>(child)) {
+      return child;
+    }
+    const markdownTagName = typeof child.type === "string" ? child.type : child.props.node?.tagName;
+    if (markdownTagName === "code" || markdownTagName === "a") {
+      return child;
+    }
+    if (!("children" in child.props)) {
+      return child;
+    }
+    return cloneElement(
+      child,
+      undefined,
+      renderChatInlineMarkdownChildren(
+        child.props.children,
+        skills,
+        threadRef,
+        environmentId,
+        gitContext,
+      ),
+    );
+  });
+}
+
 // Paragraphs and list items turn skill and model mentions in their text into chips, except in
 // code and links, as SkillInlineText does.
-function hastTextHasChip(node: HastElement, skills: ReadonlyArray<ProviderMentionSkill>): boolean {
+function hastTextHasChip(
+  node: HastElement,
+  skills: ReadonlyArray<ProviderMentionSkill>,
+  canLookupCommits = false,
+  hasGitRepository = false,
+): boolean {
   return node.children.some((child) =>
     child.type === "text"
       ? (skills.length > 0 && !matchInlineSkills(child.value, skills).next().done) ||
-        collectComposerModelMentions(child.value).length > 0
+        collectComposerModelMentions(child.value).length > 0 ||
+        ((canLookupCommits || hasGitRepository) &&
+          matchPlainTextGitReferences(child.value).some((match) =>
+            match.kind === "commit" ? canLookupCommits : hasGitRepository,
+          ))
       : child.type === "element" &&
         child.tagName !== "code" &&
         child.tagName !== "a" &&
-        hastTextHasChip(child, skills),
+        hastTextHasChip(child, skills, canLookupCommits, hasGitRepository),
   );
 }
 
@@ -2510,6 +2715,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
   const {
     cwd,
     environmentId,
+    gitInlineContext,
     headingLevelOffset,
     homeDirectory,
     imageBaseDir,
@@ -2517,6 +2723,10 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
     onTaskListChange,
     skills,
   } = state;
+  const canLookupCommits = Boolean(cwd) && environmentId !== null;
+  const hasGitRepository =
+    gitInlineContext.repositoryIdentity != null ||
+    gitInlineContext.changeRequest?.autolinks != null;
   const options: MarkdownIslandOptions = {
     components: CHAT_MARKDOWN_COMPONENTS,
     variant: String(headingLevelOffset),
@@ -2544,12 +2754,16 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
               resolveInlineCodeFileLinkMeta(codeText, cwd, imageBaseDir ?? cwd, homeDirectory)) !=
               null ||
             // A bare name needs MarkdownCode to look for the file before it can link.
-            (Boolean(cwd) && environmentId !== null && bareInlineCodeFileName(codeText) !== null)
+            (canLookupCommits && bareInlineCodeFileName(codeText) !== null) ||
+            (canLookupCommits && bareInlineCodeCommitSha(codeText) !== null) ||
+            (hasGitRepository && matchInlineCodeIssueReferences(codeText).length > 0)
           );
         }
         case "p":
         case "li":
-          return hastTextHasChip(node, skills);
+        case "th":
+        case "td":
+          return hastTextHasChip(node, skills, canLookupCommits, hasGitRepository);
         default:
           return false;
       }

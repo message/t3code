@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { DEFAULT_READ_ALOUD_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import { readAloudText } from "@t3tools/shared/read-aloud";
@@ -11,15 +12,28 @@ import { act, render } from "../../test/render";
 import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
+import { useDiffPanelStore } from "../diffPanelStore";
 import { hostRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { HostImageUrlContext } from "./chat/hostImageUrl";
 import { markdownTree } from "../markdown/wordsHast";
 
-const { workspaceSearch, filesystemMetadata } = vi.hoisted(() => ({
+const { workspaceSearch, filesystemMetadata, resolveCommit } = vi.hoisted(() => ({
   workspaceSearch: vi.fn(),
   filesystemMetadata: vi.fn(),
+  resolveCommit: vi.fn(),
 }));
+vi.mock(import("../state/review"), async (original) => {
+  const actual = await original();
+  const { Atom, AsyncResult } = await import("effect/reactivity");
+  return {
+    reviewEnvironment: {
+      ...actual.reviewEnvironment,
+      resolveCommit: ((target: { environmentId: string; input: { cwd: string; sha: string } }) =>
+        Atom.make(AsyncResult.success(resolveCommit(target)))) as never,
+    },
+  };
+});
 const parsedSources = vi.hoisted(() => [] as string[]);
 const resolvedFaviconUrls = vi.hoisted(() => new Set<string>());
 const nativeFileDrag = vi.hoisted(() => ({ enabled: false }));
@@ -138,13 +152,25 @@ vi.mock(import("../localApi"), async (original) => {
   };
 });
 const threadWorktrees = vi.hoisted(() => new Map<string, string>());
+const threadProjectIds = vi.hoisted(() => new Map<string, string>());
+const mockedProjects = vi.hoisted(() => ({
+  value: null as ReadonlyArray<Record<string, unknown>> | null,
+}));
 vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    useProjects: (() => mockedProjects.value ?? actual.useProjects()) as never,
     readThreadShell: ((ref: { threadId: string }) => {
       const worktreePath = threadWorktrees.get(ref.threadId);
-      return worktreePath === undefined ? actual.readThreadShell(ref as never) : { worktreePath };
+      const projectId = threadProjectIds.get(ref.threadId);
+      if (worktreePath === undefined && projectId === undefined) {
+        return actual.readThreadShell(ref as never);
+      }
+      return {
+        ...(worktreePath !== undefined ? { worktreePath } : {}),
+        ...(projectId !== undefined ? { projectId } : {}),
+      };
     }) as never,
   };
 });
@@ -1913,4 +1939,71 @@ it("follows a link to a heading in a separate reply in the same pop-out", async 
   doc.querySelector("a")!.click();
   expect(popoutScroll).toHaveBeenCalledOnce();
   expect(mainScroll).not.toHaveBeenCalled();
+});
+
+it("resolves git commit SHAs and links #36 in inline code and prose", async () => {
+  setup();
+  const environmentId = EnvironmentId.make("env-git-test");
+  const threadId = ThreadId.make("thread-git-test");
+  const projectId = "proj-git-test";
+  const fullSha = "7e15d73101abcdef1234567890abcdef12345678";
+  threadProjectIds.set(threadId, projectId);
+  mockedProjects.value = [
+    {
+      id: projectId,
+      environmentId,
+      workspaceRoot: "/repo",
+      repositoryIdentity: {
+        provider: "github",
+        canonicalKey: "github.com/message/t3code",
+        locator: { remoteUrl: "https://github.com/message/t3code.git" },
+        webUrl: "https://github.com/message/t3code",
+      },
+    },
+  ];
+  resolveCommit.mockImplementation(({ input }: { input: { sha: string } }) =>
+    input.sha === "7e15d73101"
+      ? {
+          commit: {
+            sha: fullSha,
+            subject: "feat(web): add empty view for cleared inbox and drafts (#36)",
+          },
+        }
+      : { commit: null },
+  );
+  onTestFinished(() => {
+    threadProjectIds.delete(threadId);
+    mockedProjects.value = null;
+    resolveCommit.mockReset();
+  });
+
+  await using screen = await render(
+    <ChatMarkdown
+      cwd="/repo"
+      threadRef={{ environmentId, threadId }}
+      text="In commit `7e15d73101` (`feat(web): add empty view for cleared inbox and drafts (#36)`), missing `deadbeef00`, prose 7e15d73101 (#36)"
+    />,
+  );
+
+  await vi.waitFor(() => {
+    expect(screen.container.querySelectorAll(`[data-git-commit="${fullSha}"]`).length).toBe(2);
+  });
+  const issueLinks = [
+    ...screen.container.querySelectorAll<HTMLAnchorElement>("[data-git-reference]"),
+  ];
+  expect(issueLinks.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["#36", "https://github.com/message/t3code/issues/36"],
+    ["#36", "https://github.com/message/t3code/issues/36"],
+  ]);
+  expect([...screen.container.querySelectorAll("code")].at(-1)?.textContent).toBe("deadbeef00");
+
+  using openPanel = vi.spyOn(useRightPanelStore.getState(), "open");
+  const commitButton = screen.container.querySelector<HTMLButtonElement>(
+    `button[data-git-commit="${fullSha}"]`,
+  )!;
+  await userEvent.click(commitButton);
+  expect(
+    useDiffPanelStore.getState().byThreadKey[scopedThreadKey({ environmentId, threadId })],
+  ).toMatchObject({ kind: "commit", sha: fullSha });
+  expect(openPanel).toHaveBeenCalledWith({ environmentId, threadId }, "diff");
 });

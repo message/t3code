@@ -36,6 +36,7 @@ import {
   type GitCommandFailureReason,
   T3_PROJECT_FILE_NAME,
   type ReviewBranchCommitsInput,
+  type ReviewResolveCommitInput,
   type ReviewDiffChangeType,
   type ReviewDiffFileContentsInput,
   type ReviewDiffPreviewInput,
@@ -7506,6 +7507,46 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     };
   });
 
+  const getReviewCommitSummary = Effect.fn("getReviewCommitSummary")(function* (
+    input: ReviewResolveCommitInput,
+  ) {
+    if (!/^[0-9a-f]{7,64}$/i.test(input.sha)) {
+      return { commit: null };
+    }
+    const repository = yield* resolveReviewRepository(input.cwd, true);
+    if (!repository?.worktreeRoot) return { commit: null };
+    const cwd = repository.worktreeRoot;
+    const requestedSha = input.sha.toLowerCase();
+    const candidates = yield* executeGit(
+      "GitVcsDriver.getReviewCommitSummary.disambiguate",
+      cwd,
+      ["rev-parse", `--disambiguate=${requestedSha}`],
+      { allowNonZeroExit: true, env: { GIT_NO_LAZY_FETCH: "1" } },
+    );
+    if (candidates.exitCode !== 0) {
+      return { commit: null };
+    }
+    const matches = candidates.stdout
+      .split("\n")
+      .map((line) => line.trim().toLowerCase())
+      .filter((line) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(line));
+    if (matches.length !== 1) {
+      return { commit: null };
+    }
+    const fullSha = matches[0]!;
+    const objectType = yield* executeGit(
+      "GitVcsDriver.getReviewCommitSummary.type",
+      cwd,
+      ["cat-file", "-t", fullSha],
+      { allowNonZeroExit: true, env: { GIT_NO_LAZY_FETCH: "1" } },
+    );
+    if (objectType.exitCode !== 0 || objectType.stdout.trim() !== "commit") {
+      return { commit: null };
+    }
+    const { subject } = yield* readReviewCommitMessage(cwd, fullSha);
+    return { commit: { sha: fullSha, subject } };
+  });
+
   const getReviewBranchCommits = Effect.fn("getReviewBranchCommits")(function* (
     input: ReviewBranchCommitsInput,
   ) {
@@ -11456,6 +11497,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }),
     readRangeContext,
     getReviewBranchCommits,
+    getReviewCommitSummary,
     getReviewDiffPreview,
     getReviewDiffFileContents,
     readConfigValue,

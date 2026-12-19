@@ -467,6 +467,8 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     inlineCodeBackground,
     inlineCode,
     fileLink: inlineCode,
+    gitCommit: inlineCode,
+    gitReference: inlineCode,
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
     horizontalRule: themeColorWithAlpha(textHex, 0.14),
     ...(selectionBackground && {

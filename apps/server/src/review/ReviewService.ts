@@ -10,6 +10,8 @@ import {
   VcsUnsupportedOperationError,
   type ReviewBranchCommitsInput,
   type ReviewBranchCommitsResult,
+  type ReviewResolveCommitInput,
+  type ReviewResolveCommitResult,
   type ReviewDiffFileContentsInput,
   type ReviewDiffFileContentsResult,
   type ReviewDiffPreviewError,
@@ -24,6 +26,7 @@ import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 
 const WORKSPACE_BOUND_SUBJECTS = {
   "ReviewService.getBranchCommits": "commit list",
+  "ReviewService.resolveCommit": "commit lookup",
   "ReviewService.getDiffPreview": "diff preview",
   "ReviewService.getDiffFileContents": "diff file contents",
 } as const;
@@ -34,6 +37,9 @@ export class ReviewService extends Context.Service<
     readonly getBranchCommits: (
       input: ReviewBranchCommitsInput,
     ) => Effect.Effect<ReviewBranchCommitsResult, ReviewDiffPreviewError>;
+    readonly resolveCommit: (
+      input: ReviewResolveCommitInput,
+    ) => Effect.Effect<ReviewResolveCommitResult, ReviewDiffPreviewError>;
     readonly getDiffPreview: (
       input: ReviewDiffPreviewInput,
     ) => Effect.Effect<ReviewDiffPreviewResult, ReviewDiffPreviewError>;
@@ -110,6 +116,16 @@ export const make = Effect.gen(function* () {
     return yield* git.getReviewBranchCommits(input);
   });
 
+  const resolveCommit: ReviewService["Service"]["resolveCommit"] = Effect.fn(
+    "ReviewService.resolveCommit",
+  )(function* (input) {
+    yield* assertWorkspaceBoundCwd("ReviewService.resolveCommit", input.cwd);
+
+    const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
+    if (handle?.kind !== "git") return { commit: null };
+    return yield* git.getReviewCommitSummary(input);
+  });
+
   const getDiffPreview: ReviewService["Service"]["getDiffPreview"] = Effect.fn(
     "ReviewService.getDiffPreview",
   )(function* (input) {
@@ -146,6 +162,7 @@ export const make = Effect.gen(function* () {
 
   return ReviewService.of({
     getBranchCommits,
+    resolveCommit,
     getDiffPreview,
     getDiffFileContents,
   });

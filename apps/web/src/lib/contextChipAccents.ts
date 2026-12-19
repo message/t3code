@@ -5,6 +5,8 @@ export const CONTEXT_CHIP_ACCENTS = {
   mention: "oklch(0.62 0.11 215)",
   // The theme's file link color replaces this once a theme is applied.
   "file-link": "oklch(0.62 0.11 215)",
+  // The theme's git commit color replaces this once a theme is applied.
+  "git-commit": "oklch(0.62 0.11 215)",
   terminal: "oklch(0.62 0.134 163)",
   element: "oklch(0.62 0.134 70)",
   "preview-annotation": "oklch(0.62 0.134 70)",
