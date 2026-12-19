@@ -1,12 +1,61 @@
 import { T } from "gt-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 
 import type { MessageId } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
+import { Button } from "../ui/button";
 import { ComposerBanner } from "./ComposerBanner";
+import { findRevealRef } from "./markdownFindContext";
 import type { RoundQuestion } from "./questionRound";
 import { EMPTY_ROUND_PROGRESS, useQuestionRoundStore } from "./questionRoundStore";
+import { useTallEnoughToFold } from "./useTallEnoughToFold";
+
+const FOLDED_ANSWER_MASK = "linear-gradient(to bottom, black calc(100% - 1.75rem), transparent)";
+
+/** Clips tall round answers to match the chat's fold threshold without reopening the step on toggle. */
+export function CollapsibleRoundAnswer({ children }: { readonly children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const revealRef = findRevealRef(() => setExpanded(true));
+  const { ref: contentRef, tallEnough: canFold } = useTallEnoughToFold();
+  const folded = canFold && !expanded;
+  return (
+    <div className="min-w-0 flex-1">
+      <div
+        ref={revealRef}
+        className={cn("relative", folded && "max-h-44 overflow-hidden")}
+        data-thread-find-text="true"
+        data-thread-find-fold={folded ? "" : undefined}
+        style={
+          folded
+            ? { WebkitMaskImage: FOLDED_ANSWER_MASK, maskImage: FOLDED_ANSWER_MASK }
+            : undefined
+        }
+      >
+        <div ref={contentRef}>{children}</div>
+      </div>
+      {canFold ? (
+        <div className="mt-1 flex">
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            aria-expanded={expanded}
+            data-scroll-anchor-ignore
+            className="-ms-[calc(--spacing(2)-1px)]"
+            onClick={(event) => {
+              // Keep the step's click handler from reopening the question for editing.
+              event.stopPropagation();
+              setExpanded((value) => !value);
+            }}
+          >
+            {expanded ? <T>Show less</T> : <T>Show full answer</T>}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** The agent's suggested answer, or the user's own once edited. */
 export function RecommendationBox({
@@ -21,7 +70,7 @@ export function RecommendationBox({
       <div className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
         {own ? <T>Your answer</T> : <T>Recommended</T>}
       </div>
-      {children}
+      <CollapsibleRoundAnswer>{children}</CollapsibleRoundAnswer>
     </div>
   );
 }
@@ -127,9 +176,11 @@ export function QuestionRoundStrip({
                       "h-5 rounded-md px-1.5 font-mono text-2xs transition-colors",
                       answer?.kind === "skip"
                         ? "text-muted-foreground/60 line-through"
-                        : answer
-                          ? "bg-foreground/10 text-foreground"
-                          : "text-muted-foreground hover:bg-foreground/5",
+                        : answer?.kind === "explain"
+                          ? "text-muted-foreground underline decoration-dotted underline-offset-2"
+                          : answer
+                            ? "bg-foreground/10 text-foreground"
+                            : "text-muted-foreground hover:bg-foreground/5",
                       index === progress.index &&
                         done < questions.length &&
                         "ring-1 ring-foreground/40",
