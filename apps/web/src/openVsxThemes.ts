@@ -58,6 +58,7 @@ const USED_WORKBENCH_COLORS = new Set([
   "editor.findMatchHighlightBackground",
   "editor.findMatchHighlightForeground",
   "editor.selectionBackground",
+  "editor.selectionForeground",
   "editorCursor.foreground",
   "editorError.foreground",
   "editorGroup.border",

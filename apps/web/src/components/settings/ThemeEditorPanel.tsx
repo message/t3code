@@ -198,6 +198,18 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         role: "quote",
         roles: ["quote"],
       },
+      {
+        id: "text-selection",
+        label: msg("Selection background"),
+        role: "selectionBackground",
+        roles: ["selectionBackground"],
+      },
+      {
+        id: "selected-text-color",
+        label: msg("Selected text color"),
+        role: "selectionForeground",
+        roles: ["selectionForeground"],
+      },
     ],
   },
   {

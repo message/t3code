@@ -1237,6 +1237,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation-duration: 0s !important;
 }
 
+@layer base {
+  :root::selection {
+    background-color: var(--selection-background);
+  }
+
+  :root[data-theme-id]::selection {
+    color: var(--app-theme-selection-foreground);
+  }
+}
+
 :root {
   color-scheme: light;
   --radius: 0.5rem;
@@ -1250,6 +1260,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --toolbar-control-hover: var(--accent);
   --surface-raised: color-mix(in srgb, var(--card) 20%, transparent);
   --foreground: var(--color-zinc-900);
+  --selection-background: color-mix(in srgb, var(--primary) 32%, transparent);
+  /* PDF and Word display the document behind a transparent text layer. */
+  --document-selection-background: oklch(from var(--selection-background) l c h / min(alpha, 0.4));
   --card: var(--color-white);
   --card-foreground: var(--color-zinc-900);
   --popover: var(--color-white);
@@ -1468,6 +1481,7 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --toolbar-control-hover: var(--app-theme-toolbar-control-hover);
   --surface-raised: var(--app-theme-surface-raised);
   --foreground: var(--app-theme-text);
+  --selection-background: var(--app-theme-selection-background);
   --card: var(--app-theme-surface);
   --card-foreground: var(--app-theme-text);
   --popover: var(--app-theme-surface-overlay);
@@ -2836,8 +2850,7 @@ code {
   position: absolute;
   inset: 0;
   border-radius: 6px;
-  background: Highlight;
-  opacity: 0.3;
+  background: var(--selection-background);
   pointer-events: none;
 }
 

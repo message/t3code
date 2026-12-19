@@ -57,6 +57,7 @@ export const THEME_HALVES_STORAGE_KEY = "t3code:theme-halves:v1";
 const ENVIRONMENT_THEMES_STORAGE_KEY = "t3code:environment-themes:v1";
 
 const LEGACY_T3_CHAT_DARK_THEME_ID = "t3-chat-dark";
+const DEFAULT_SELECTION_ALPHA = 0.32;
 
 export const ThemePreference = Schema.String;
 export type ThemePreference = typeof ThemePreference.Type;
@@ -200,6 +201,9 @@ function withLegacyRoleDefaults(
   const inlineCode = overrides.inlineCode ?? colors.updateForeground;
   return {
     ...colors,
+    selectionBackground:
+      overrides.selectionBackground ?? themeColorWithAlpha(colors.accent, DEFAULT_SELECTION_ALPHA),
+    selectionForeground: overrides.selectionForeground ?? text,
     inlineCode,
     fileLink: overrides.fileLink ?? inlineCode,
     inlineCodeBackground:
@@ -228,6 +232,9 @@ function withFileOverrides(
       : { ...colors, ...deriveInlineCodeFor(colors) };
   return {
     ...derived,
+    selectionBackground:
+      overrides.selectionBackground ?? themeColorWithAlpha(derived.accent, DEFAULT_SELECTION_ALPHA),
+    selectionForeground: overrides.selectionForeground ?? derived.text,
     fileLink: overrides.fileLink ?? derived.inlineCode,
     settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,
     ...sidebarSectionRoles(derived.sidebarForeground),
@@ -1088,6 +1095,8 @@ export function createVividThemeColors(
     surfaceOverlay: themeColor(surfaceOverlay),
     text: themeRgbToThemeColor(textRgb),
     textMuted: themeRgbToThemeColor(textMutedRgb),
+    selectionBackground: themeColorWithAlpha(accentColor, DEFAULT_SELECTION_ALPHA),
+    selectionForeground: themeRgbToThemeColor(textRgb),
     border: themeColor(border),
     input: themeColor(input),
     focus: accentColor,
@@ -1296,6 +1305,8 @@ export function updateThemeColorFamily(
         toolbarForeground: normalized,
         toolbarControlForeground: normalized,
         quote: colors.quote === colors.text ? normalized : colors.quote,
+        selectionForeground:
+          colors.selectionForeground === colors.text ? normalized : colors.selectionForeground,
       };
     case "mutedForeground":
       return {
@@ -1336,6 +1347,13 @@ export function updateThemeColorFamily(
         ...colors,
         accent: normalized,
         accentForeground: foregroundOn(selectedOnCanvas),
+        ...(isForegroundAtAlpha(
+          colors.selectionBackground,
+          colors.accent,
+          DEFAULT_SELECTION_ALPHA,
+        ) && {
+          selectionBackground: themeColorWithAlpha(normalized, DEFAULT_SELECTION_ALPHA),
+        }),
         focus: normalized,
         update: normalized,
         updateForeground,
@@ -1915,6 +1933,8 @@ const APP_THEME_VARIABLES: Readonly<Record<ThemeColorRole, string>> = {
   surfaceOverlay: "--app-theme-surface-overlay",
   text: "--app-theme-text",
   textMuted: "--app-theme-text-muted",
+  selectionBackground: "--app-theme-selection-background",
+  selectionForeground: "--app-theme-selection-foreground",
   border: "--app-theme-border",
   input: "--app-theme-input",
   focus: "--app-theme-focus",
