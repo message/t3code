@@ -2,14 +2,20 @@ import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useRef } from "react";
 
-import { SpeechTextField, TextFieldSpeechControls } from "~/speech/useTextFieldSpeech";
+import { TextFieldSpeechControls } from "~/speech/useTextFieldSpeech";
 import { cn } from "~/lib/utils";
+import { questionRoundsSetAnswer } from "../../state/orchestration";
+import { useAtomCommand } from "../../state/use-atom-command";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import { Textarea } from "../ui/textarea";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
+import {
+  QuestionRoundEditor,
+  QuestionRoundSpeechField,
+  type QuestionRoundEditorHandle,
+} from "./QuestionRoundEditor";
 import {
   formatRoundAnswers,
   reasonOnly,
@@ -18,7 +24,11 @@ import {
   type RoundQuestion,
 } from "./questionRound";
 import { RecommendationBox, RecommendedReason, RecommendedTag } from "./QuestionRoundParts";
-import { EMPTY_ROUND_PROGRESS, useQuestionRoundStore } from "./questionRoundStore";
+import {
+  EMPTY_ROUND_PROGRESS,
+  resolveQuestionRoundIndex,
+  useQuestionRoundStore,
+} from "./questionRoundStore";
 
 /** Answers the open question of a round in place; the last answer puts them all in the composer. */
 export function QuestionRoundAnswer({
@@ -44,10 +54,35 @@ export function QuestionRoundAnswer({
     (state) => state.byMessageId[messageId] ?? EMPTY_ROUND_PROGRESS,
   );
   const update = useQuestionRoundStore((state) => state.update);
-  const answerRef = useRef<HTMLTextAreaElement>(null);
-  const { index, answers, picks, drafts } = progress;
+  const setAnsweredAt = useQuestionRoundStore((state) => state.setAnsweredAt);
+  const saveAnswer = useAtomCommand(questionRoundsSetAnswer, { reportFailure: false });
+  const editorHandleRef = useRef<QuestionRoundEditorHandle | null>(null);
+  const editorHostRef = useRef<HTMLDivElement>(null);
+  const { answers, answeredAt, picks, drafts } = progress;
+  const index = resolveQuestionRoundIndex(progress, questions);
   const question = questions[index];
   if (!question) return null;
+
+  const persistAnswer = (label: string, next: RoundAnswer | null) => {
+    void saveAnswer({
+      environmentId: threadRef.environmentId,
+      input: {
+        threadId: threadRef.threadId,
+        messageId,
+        questionLabel: label,
+        answer: next,
+      },
+    }).then((result) => {
+      if (result._tag !== "Success") return;
+      if (
+        useQuestionRoundStore.getState().byMessageId[messageId]?.answers[label] !==
+        (next ?? undefined)
+      ) {
+        return;
+      }
+      setAnsweredAt(messageId, label, result.value.answeredAt);
+    });
+  };
 
   const answer = answers[question.label];
   // "Other" is picked like an option: its index is the one after the last option.
@@ -88,8 +123,10 @@ export function QuestionRoundAnswer({
     update(messageId, {
       picks: { ...picks, [question.label]: next.toSorted((a, b) => a - b) },
       answers: { ...answers, [question.label]: undefined },
+      answeredAt: { ...answeredAt, [question.label]: undefined },
       drafts: edited ? { ...drafts, [draftKey(question)]: answer.text } : drafts,
     });
+    if (answers[question.label] !== undefined) persistAnswer(question.label, null);
   };
   const toggle = (position: number) =>
     pick(
@@ -101,22 +138,29 @@ export function QuestionRoundAnswer({
     if (multiple && picked.length !== 1) pick([picked[0] ?? question.recommended[0] ?? 0]);
     update(messageId, { multiple: { ...progress.multiple, [question.label]: !multiple } });
   };
-  const setOwn = (text: string) =>
+  const setOwn = (text: string) => {
+    const hadAnswer = answers[question.label] !== undefined;
     update(messageId, {
       own: { ...progress.own, [question.label]: text },
       answers: { ...answers, [question.label]: undefined },
+      answeredAt: { ...answeredAt, [question.label]: undefined },
     });
+    if (hadAnswer) persistAnswer(question.label, null);
+  };
 
   const choose = (next: RoundAnswer) => {
     if (disabled || (incomplete && next.kind !== "skip" && next.kind !== "explain")) return;
+    const optimisticAt = new Date().toISOString();
     const nextAnswers = { ...answers, [question.label]: next };
     const nextOpen = rest[0];
     update(messageId, {
       answers: nextAnswers,
+      answeredAt: { ...answeredAt, [question.label]: optimisticAt },
       drafts: otherDrafts,
       // Past the last question nothing is open, so a second click cannot add the answers twice.
       index: nextOpen ? questions.indexOf(nextOpen) : questions.length,
     });
+    persistAnswer(question.label, next);
     if (!nextOpen) onSend(formatRoundAnswers(questions, nextAnswers, { earlier }));
   };
   const saveDraft = () => {
@@ -188,7 +232,7 @@ export function QuestionRoundAnswer({
   );
 
   return (
-    <SpeechTextField
+    <QuestionRoundSpeechField
       environmentId={threadRef.environmentId}
       ownerKey={JSON.stringify([
         "question-answer",
@@ -199,26 +243,13 @@ export function QuestionRoundAnswer({
         writesOwn ? "own" : draftKey(question),
       ])}
       text={writesOwn ? own : (draft ?? "")}
-      textareaRef={answerRef}
+      editorHandleRef={editorHandleRef}
+      hostRef={editorHostRef}
       onTextChange={writesOwn ? setOwn : setDraft}
       disabled={disabled || !editingField}
     >
       {(speech) => {
         const dictating = speech.blocksSubmission;
-        const keys =
-          (submit: () => void, cancel?: () => void) =>
-          (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              event.stopPropagation();
-              if (!dictating) submit();
-            } else if (event.key === "Escape" && cancel) {
-              event.preventDefault();
-              event.stopPropagation();
-              cancel();
-            }
-          };
         return (
           <div className="space-y-2">
             {other > 0 ? (
@@ -237,51 +268,58 @@ export function QuestionRoundAnswer({
                 </RadioGroup>
               )
             ) : null}
-            {writesOwn ? (
-              <Textarea
-                key="own"
-                ref={answerRef}
-                autoFocus
-                rows={1}
-                readOnly={speech.freezesEditor}
-                aria-label={gt`Your answer`}
-                placeholder={
-                  options.length > 0 ? gt`Add to the options you picked` : gt`Write your own answer`
-                }
-                value={own}
-                disabled={disabled}
-                onChange={(event) => setOwn(event.target.value)}
-                onKeyDown={keys(submitShown)}
-              />
-            ) : draft === undefined ? (
-              // The picked radio already says it; the box is for a written answer.
-              other > 0 && !edited ? null : (
-                // Same box as the textarea below, so Edit changes the text in place.
-                <RecommendationBox own={edited || !asRecommended}>
-                  <ChatMarkdown
-                    text={incomplete ? gt`Pick at least one option.` : shownAnswer}
-                    cwd={cwd}
-                    threadRef={threadRef}
-                    lineBreaks
-                    className="text-foreground"
-                  />
-                </RecommendationBox>
-              )
-            ) : (
-              <Textarea
-                key="draft"
-                ref={answerRef}
-                autoFocus
-                rows={1}
-                readOnly={speech.freezesEditor}
-                aria-label={gt`Your answer`}
-                placeholder={suggestion}
-                value={draft}
-                disabled={disabled}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={keys(saveDraft, cancelDraft)}
-              />
-            )}
+            <div ref={editorHostRef}>
+              {writesOwn ? (
+                <QuestionRoundEditor
+                  key="own"
+                  handleRef={editorHandleRef}
+                  autoFocus
+                  readOnly={speech.freezesEditor}
+                  ariaLabel={gt`Your answer`}
+                  placeholder={
+                    options.length > 0
+                      ? gt`Add to the options you picked`
+                      : gt`Write your own answer`
+                  }
+                  value={own}
+                  disabled={disabled}
+                  onChange={setOwn}
+                  onSubmit={() => {
+                    if (!dictating) submitShown();
+                  }}
+                />
+              ) : draft === undefined ? (
+                // The picked radio already says it; the box is for a written answer.
+                other > 0 && !edited ? null : (
+                  // Same box as the editor below, so Edit changes the text in place.
+                  <RecommendationBox own={edited || !asRecommended}>
+                    <ChatMarkdown
+                      text={incomplete ? gt`Pick at least one option.` : shownAnswer}
+                      cwd={cwd}
+                      threadRef={threadRef}
+                      lineBreaks
+                      className="text-foreground"
+                    />
+                  </RecommendationBox>
+                )
+              ) : (
+                <QuestionRoundEditor
+                  key="draft"
+                  handleRef={editorHandleRef}
+                  autoFocus
+                  readOnly={speech.freezesEditor}
+                  ariaLabel={gt`Your answer`}
+                  placeholder={suggestion}
+                  value={draft}
+                  disabled={disabled}
+                  onChange={setDraft}
+                  onSubmit={() => {
+                    if (!dictating) saveDraft();
+                  }}
+                  onCancel={cancelDraft}
+                />
+              )}
+            </div>
             <div className="flex items-center justify-end gap-1.5">
               {editingField ? (
                 <>
@@ -369,6 +407,6 @@ export function QuestionRoundAnswer({
           </div>
         );
       }}
-    </SpeechTextField>
+    </QuestionRoundSpeechField>
   );
 }

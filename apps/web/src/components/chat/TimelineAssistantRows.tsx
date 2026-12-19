@@ -84,6 +84,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                 cwd={ctx.markdownCwd}
                 threadRef={ctx.threadRef ?? undefined}
                 disabled={!ctx.canOperateThread}
+                timestampFormat={ctx.timestampFormat}
                 onSend={ctx.onAnswerQuestionRound}
               />
             ) : (

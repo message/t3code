@@ -506,6 +506,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.htmlPreviewWidth !== DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth
       ? [gt`HTML preview width`]
       : []),
+    ...(settings.timelineMinimapSide !== DEFAULT_UNIFIED_SETTINGS.timelineMinimapSide
+      ? [messages(msg("Timeline minimap position"))]
+      : []),
     ...(settings.effortDisplay !== DEFAULT_UNIFIED_SETTINGS.effortDisplay
       ? [gt`Effort display`]
       : []),
@@ -720,6 +723,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
+      timelineMinimapSide: DEFAULT_UNIFIED_SETTINGS.timelineMinimapSide,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       language: DEFAULT_UNIFIED_SETTINGS.language,

@@ -1000,7 +1000,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onCitationListLoad();
     setFindListReady(true);
   };
-  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
+  const minimapSide = useClientSettings((settings) => settings.timelineMinimapSide);
+  const [minimapGutters, setMinimapGutters] = useState({
+    left: 0,
+    right: 0,
+    scrollbarRight: 0,
+  });
+  const minimapGutter = minimapGutters[minimapSide];
+  const minimapScrollbarInset = minimapSide === "right" ? minimapGutters.scrollbarRight : 0;
   // Every full-screen viewer reports false when it unmounts, so a row that leaves the list
   // while full screen releases its pin too.
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
@@ -1031,7 +1038,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
           ...(alwaysRenderIndices.length === 0 ? {} : { indices: alwaysRenderIndices }),
           ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
         };
-  const [minimapHitStrip, setMinimapHitStrip] = useState({ left: 0, width: 0 });
   const minimapRef = useRef<ComponentRef<typeof TimelineMinimap>>(null);
   useImperativeHandle(turnNavigationRef, () => ({
     step: (direction) => minimapRef.current?.step(direction) ?? false,
@@ -1363,20 +1369,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }, [citationPositioning, handleScrollStable, listIdentityKey]);
 
   const measureTimelineGutter = (viewportElement: HTMLElement) => {
-    const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
-    // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
-    const sideGutter = lane
-      ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left
+    const laneElement = viewportElement.querySelector("[data-timeline-root]");
+    const lane = laneElement?.getBoundingClientRect();
+    const scroller = laneElement?.closest<HTMLElement>(".messages-timeline-scroll");
+    const scrollbarRight = scroller
+      ? scroller.offsetWidth - scroller.clientWidth - scroller.clientLeft
       : 0;
-    const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(sideGutter);
-    setMinimapHasPersistentGutter((current) =>
-      current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
-    );
-    const nextHitStrip = resolveTimelineMinimapHitStrip(sideGutter);
-    setMinimapHitStrip((current) =>
-      current.left === nextHitStrip.left && current.width === nextHitStrip.width
+    const viewport = viewportElement.getBoundingClientRect();
+    // ChatCanvas can shift the lane off center, leaving different space on each side.
+    const left = lane ? Math.floor(lane.left - viewport.left) : 0;
+    const right = lane ? Math.floor(viewport.right - lane.right) : 0;
+    setMinimapGutters((current) =>
+      current.left === left && current.right === right && current.scrollbarRight === scrollbarRight
         ? current
-        : nextHitStrip,
+        : { left, right, scrollbarRight },
     );
   };
   // Rows added, removed or rewrapped (chat width) change the content size,
@@ -1984,8 +1990,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 ref={minimapRef}
                 scrollNode={timelineScrollNode}
                 items={minimapItems}
-                hasPersistentGutter={minimapHasPersistentGutter}
-                hitStrip={minimapHitStrip}
+                side={minimapSide}
+                hasPersistentGutter={resolveTimelineMinimapHasPersistentGutter(minimapGutter)}
+                hitStrip={resolveTimelineMinimapHitStrip(minimapGutter, minimapScrollbarInset)}
                 stripMap={minimapStripMap}
                 onSelect={(item) => {
                   navigateTimeline();

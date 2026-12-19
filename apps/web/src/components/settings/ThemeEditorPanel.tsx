@@ -43,6 +43,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { getThemeRoleLabel, ThemeColorField } from "./ThemeColorPicker";
 import { ThemeCssEditor } from "./ThemeCssEditor";
+import { TimelineMinimapPositionControl } from "./TimelineMinimapPositionControl";
 import {
   clearThemeInspectorHover,
   clearThemeInspectorHighlights,
@@ -1423,6 +1424,12 @@ export function ThemeEditorPanel({
                 <T>Off</T>
               </Toggle>
             </ToggleGroup>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-3 py-1.5">
+            <span className="text-xs text-muted-foreground">
+              {messages(msg("Timeline minimap position"))}
+            </span>
+            <TimelineMinimapPositionControl />
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pl-3 pr-1.5">
             {renderNameField()}

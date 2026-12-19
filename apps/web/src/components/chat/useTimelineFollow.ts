@@ -447,6 +447,21 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     if (releases) releaseFollowForNavigation();
   };
   const handleNavigationStable = useStableCallback(handleNavigation);
+  const scrollToTimelineElement = (selector: string) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    viewport.navigate({ releasesFollow: true });
+    const view = viewport.scrollNode.ownerDocument.defaultView;
+    view?.requestAnimationFrame(() => {
+      if (viewportRef.current !== viewport) return;
+      viewport.scrollNode.querySelector(selector)?.scrollIntoView({
+        block: "center",
+        behavior: view.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    });
+  };
   /**
    * Attached by the timeline's list ref callback, so follow hears the
    * viewport's navigation exactly as long as the scroll node exists.
@@ -636,6 +651,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     onComposerPageScrollKeyUpStable,
     onComposerPageScrollReleaseStable,
     scrollToEnd: scrollToEndStable,
+    scrollToTimelineElement,
     onTimelineAnchorReadyStable,
     onTimelineAnchorSizeChangedStable,
     onTimelineFooterGrowStable,

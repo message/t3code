@@ -1,8 +1,10 @@
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
-import { T } from "gt-react";
+import type { MessageId, ScopedThreadRef, TimestampFormat } from "@t3tools/contracts";
+import { T, useMessages } from "gt-react";
 
 import { cn } from "~/lib/utils";
+import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { capitalize, reasonOnly, type RoundAnswer, type RoundQuestion } from "./questionRound";
 import { QuestionRoundAnswer } from "./QuestionRoundAnswer";
 import {
@@ -11,7 +13,7 @@ import {
   RecommendedReason,
   RecommendedTag,
 } from "./QuestionRoundParts";
-import { useQuestionRoundStore } from "./questionRoundStore";
+import { resolveQuestionRoundIndex, useQuestionRoundStore } from "./questionRoundStore";
 
 const FIRST_QUESTION = /^❓/m;
 const SEPARATOR = /^---\s*$/gm;
@@ -57,6 +59,7 @@ export function QuestionRoundBody({
   cwd,
   threadRef,
   disabled,
+  timestampFormat,
   onSend,
 }: {
   readonly text: string;
@@ -67,12 +70,24 @@ export function QuestionRoundBody({
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly disabled: boolean;
+  readonly timestampFormat: TimestampFormat;
   readonly onSend: ((text: string) => void) | undefined;
 }) {
+  const m = useMessages();
   const progress = useQuestionRoundStore((state) => state.byMessageId[messageId]);
   const update = useQuestionRoundStore((state) => state.update);
   const { intro, outro } = roundProse(text);
   const live = Boolean(onSend && threadRef);
+  const activeIndex = resolveQuestionRoundIndex(progress, questions);
+  const answerTimestamp = (answeredAt: string | undefined) =>
+    answeredAt ? (
+      <SharedTooltipTrigger
+        render={<span className="shrink-0 text-muted-foreground/70 text-xs tabular-nums" />}
+        label={formatChatTimestampTooltip(answeredAt, timestampFormat, m)}
+      >
+        {formatDayAwareTimestamp(answeredAt, timestampFormat, undefined, undefined, m)}
+      </SharedTooltipTrigger>
+    ) : null;
   const md = (value: string, className?: string) => (
     <ChatMarkdown
       text={value}
@@ -88,8 +103,9 @@ export function QuestionRoundBody({
       {intro ? md(intro) : null}
       <ol className="space-y-2">
         {questions.map((question, index) => {
-          const current = live && (progress?.index ?? 0) === index;
+          const current = live && activeIndex === index;
           const answer = current ? undefined : progress?.answers[question.label];
+          const answeredAt = current ? undefined : progress?.answeredAt[question.label];
           const given = answer ? answerText(question, answer) : undefined;
           return (
             <li
@@ -126,19 +142,24 @@ export function QuestionRoundBody({
                   </span>
                 </h4>
                 {answer?.kind === "skip" ? (
-                  <p className="text-muted-foreground text-sm">
+                  <p className="flex items-baseline gap-2 text-muted-foreground text-sm">
                     <T>Skipped</T>
+                    {answerTimestamp(answeredAt)}
                   </p>
                 ) : answer?.kind === "explain" ? (
-                  <p className="text-muted-foreground text-sm">
+                  <p className="flex items-baseline gap-2 text-muted-foreground text-sm">
                     <T>Asked to explain</T>
+                    {answerTimestamp(answeredAt)}
                   </p>
                 ) : given !== undefined && given !== null ? (
-                  <div className="flex gap-2 text-sm">
-                    <span aria-hidden>💬</span>
-                    <CollapsibleRoundAnswer>
-                      {md(given, "text-foreground/85")}
-                    </CollapsibleRoundAnswer>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex gap-2">
+                      <span aria-hidden>💬</span>
+                      <CollapsibleRoundAnswer>
+                        {md(given, "text-foreground/85")}
+                      </CollapsibleRoundAnswer>
+                    </div>
+                    {answeredAt ? <div className="ps-6">{answerTimestamp(answeredAt)}</div> : null}
                   </div>
                 ) : (
                   <>

@@ -1,14 +1,21 @@
-import { T } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
+import { ChevronUpIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
-import type { MessageId } from "@t3tools/contracts";
+import type { MessageId, TimestampFormat } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
+import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { findRevealRef } from "./markdownFindContext";
-import type { RoundQuestion } from "./questionRound";
-import { EMPTY_ROUND_PROGRESS, useQuestionRoundStore } from "./questionRoundStore";
+import type { RoundAnswer, RoundQuestion } from "./questionRound";
+import {
+  EMPTY_ROUND_PROGRESS,
+  resolveQuestionRoundIndex,
+  useQuestionRoundStore,
+} from "./questionRoundStore";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 
 const FOLDED_ANSWER_MASK = "linear-gradient(to bottom, black calc(100% - 1.75rem), transparent)";
@@ -124,26 +131,114 @@ const STRIP_SURFACE = {
   "--chat-composer-attached-outline": "color-mix(in srgb, var(--foreground) 14%, transparent)",
 } as CSSProperties;
 
-/** Shows where a round stands above the composer, so the count is in view while answering. */
+const INLINE_CHIP_LIMIT = 6;
+
+type QuestionStatusFilter = "open" | "explain" | "skip" | "answered";
+
+function statusOf(answer: RoundAnswer | undefined): QuestionStatusFilter {
+  if (!answer) return "open";
+  if (answer.kind === "skip") return "skip";
+  if (answer.kind === "explain") return "explain";
+  return "answered";
+}
+
+function StatusDot({
+  status,
+  active,
+}: {
+  readonly status: QuestionStatusFilter;
+  readonly active?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "size-2 shrink-0 rounded-full border",
+        active
+          ? "border-info ring-2 ring-info/25"
+          : status === "answered"
+            ? "border-success bg-success"
+            : status === "explain"
+              ? "border-warning bg-warning"
+              : status === "skip"
+                ? "border-dashed border-muted-foreground/60 bg-transparent"
+                : "border-muted-foreground/45 bg-transparent",
+      )}
+    />
+  );
+}
+
+/** Shows where a round stands above the composer, collapsing to a searchable drawer when chips would crowd. */
 export function QuestionRoundStrip({
   messageId,
   questions,
+  timestampFormat,
+  onNavigate,
 }: {
   readonly messageId: MessageId;
   readonly questions: ReadonlyArray<RoundQuestion>;
+  readonly timestampFormat: TimestampFormat;
+  readonly onNavigate: (label: string) => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const progress = useQuestionRoundStore(
     (state) => state.byMessageId[messageId] ?? EMPTY_ROUND_PROGRESS,
   );
   const update = useQuestionRoundStore((state) => state.update);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<QuestionStatusFilter | null>(null);
+
   const done = questions.filter((question) => progress.answers[question.label]).length;
-  const current = questions[progress.index];
-  const open = (index: number) => {
-    update(messageId, { index });
-    document
-      .querySelector(`[data-question-step="${messageId}:${questions[index]?.label}"]`)
-      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  const activeIndex = resolveQuestionRoundIndex(progress, questions);
+  const current = questions[activeIndex];
+  const fitsInline = questions.length <= INLINE_CHIP_LIMIT;
+
+  const counts: Record<QuestionStatusFilter, number> = {
+    open: 0,
+    explain: 0,
+    skip: 0,
+    answered: 0,
   };
+  for (const question of questions) {
+    counts[statusOf(progress.answers[question.label])] += 1;
+  }
+
+  const query = search.trim().toLowerCase();
+  const filtered = questions
+    .map((question, index) => ({
+      question,
+      index,
+      status: statusOf(progress.answers[question.label]),
+      answeredAt: progress.answeredAt[question.label],
+    }))
+    .filter(({ question, status }) => {
+      if (statusFilter !== null && status !== statusFilter) return false;
+      if (query && !`${question.label} ${question.title}`.toLowerCase().includes(query)) {
+        return false;
+      }
+      return true;
+    });
+
+  const openQuestion = (index: number) => {
+    const question = questions[index];
+    if (!question) return;
+    update(messageId, { index });
+    setDrawerOpen(false);
+    onNavigate(question.label);
+  };
+
+  const legendItems: ReadonlyArray<{
+    readonly key: QuestionStatusFilter;
+    readonly label: string;
+  }> = [
+    { key: "open", label: gt`Open` },
+    { key: "explain", label: gt`Explain` },
+    { key: "skip", label: gt`Skipped` },
+    { key: "answered", label: gt`Answered` },
+  ];
+
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root
@@ -151,48 +246,169 @@ export function QuestionRoundStrip({
         variant="info"
         style={STRIP_SURFACE}
       >
-        <div className="flex items-center gap-3 px-3 py-1.5">
-          <RoundProgress done={done} total={questions.length} />
+        {drawerOpen ? (
+          <div className="border-b border-border/60 px-2 pb-1.5 pt-1">
+            <div className="flex items-center gap-2 border-b border-border/50 px-1 pb-1.5">
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                aria-label={gt`Filter questions`}
+                placeholder={gt`Filter Q# or title…`}
+                className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setDrawerOpen(false);
+                  }
+                }}
+              />
+              <div className="flex shrink-0 items-center gap-0.5">
+                {legendItems
+                  .filter(({ key }) => counts[key] > 0 || statusFilter === key)
+                  .map(({ key, label }) => {
+                    const pressed = statusFilter === key;
+                    const dimmed = statusFilter !== null && !pressed;
+                    return (
+                      <SharedTooltipTrigger
+                        key={key}
+                        render={
+                          <button
+                            type="button"
+                            aria-pressed={pressed}
+                            aria-label={`${label}: ${counts[key]}`}
+                            className={cn(
+                              "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs tabular-nums transition-colors",
+                              pressed
+                                ? "bg-foreground/12 text-foreground"
+                                : "text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
+                              dimmed && "opacity-45",
+                            )}
+                            onClick={() => setStatusFilter(pressed ? null : key)}
+                          />
+                        }
+                        label={`${label}: ${counts[key]}`}
+                      >
+                        <StatusDot status={key} />
+                        {counts[key]}
+                      </SharedTooltipTrigger>
+                    );
+                  })}
+              </div>
+            </div>
+            <div className="mt-1 max-h-56 overflow-y-auto">
+              {filtered.length === 0 ? (
+                <p className="px-2 py-3 text-center text-muted-foreground text-xs">
+                  <T>No matching questions</T>
+                </p>
+              ) : (
+                <ol className="flex flex-col gap-0.5">
+                  {filtered.map(({ question, index, status, answeredAt }) => {
+                    const isActive = index === activeIndex && done < questions.length;
+                    const isMuted = status === "answered" || status === "skip";
+                    return (
+                      <li key={question.label}>
+                        <button
+                          type="button"
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-lg px-2 py-1 text-start text-xs transition-colors",
+                            isActive ? "bg-info/12 text-foreground" : "hover:bg-foreground/6",
+                            !isActive && isMuted && "text-muted-foreground",
+                          )}
+                          onClick={() => openQuestion(index)}
+                        >
+                          <StatusDot status={status} active={isActive} />
+                          <span className="min-w-7 shrink-0 font-mono text-2xs text-muted-foreground">
+                            {question.label}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate">{question.title}</span>
+                          {answeredAt ? (
+                            <SharedTooltipTrigger
+                              render={
+                                <span className="shrink-0 text-2xs text-muted-foreground/70 tabular-nums" />
+                              }
+                              label={formatChatTimestampTooltip(answeredAt, timestampFormat, m)}
+                            >
+                              {formatDayAwareTimestamp(
+                                answeredAt,
+                                timestampFormat,
+                                undefined,
+                                undefined,
+                                m,
+                              )}
+                            </SharedTooltipTrigger>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2.5 px-3 py-1.5">
+          <button
+            type="button"
+            aria-expanded={drawerOpen}
+            className="flex shrink-0 items-center gap-1 rounded-md px-1 py-0.5 -ms-1 transition-colors hover:bg-foreground/6"
+            onClick={() => setDrawerOpen((value) => !value)}
+          >
+            <RoundProgress done={done} total={questions.length} />
+            <ChevronUpIcon
+              aria-hidden
+              className={cn(
+                "size-3 text-muted-foreground transition-transform",
+                drawerOpen && "rotate-180",
+                fitsInline && "@min-[560px]:hidden",
+              )}
+            />
+          </button>
           {current && done < questions.length ? (
             <button
               type="button"
               className="min-w-0 flex-1 truncate text-start text-muted-foreground text-xs hover:text-foreground"
-              onClick={() => open(progress.index)}
+              onClick={() => openQuestion(activeIndex)}
             >
-              <span className="font-mono">{current.label}</span> {current.title}
+              <span className="font-mono text-info-foreground">{current.label}</span>{" "}
+              {current.title}
             </button>
           ) : (
             <span className="flex-1" />
           )}
-          <ol className="flex shrink-0 gap-1">
-            {questions.map((question, index) => {
-              const answer = progress.answers[question.label];
-              return (
-                <li key={question.label}>
-                  <button
-                    type="button"
-                    aria-label={question.title}
-                    className={cn(
-                      "h-5 rounded-md px-1.5 font-mono text-2xs transition-colors",
-                      answer?.kind === "skip"
-                        ? "text-muted-foreground/60 line-through"
-                        : answer?.kind === "explain"
-                          ? "text-muted-foreground underline decoration-dotted underline-offset-2"
-                          : answer
-                            ? "bg-foreground/10 text-foreground"
-                            : "text-muted-foreground hover:bg-foreground/5",
-                      index === progress.index &&
-                        done < questions.length &&
-                        "ring-1 ring-foreground/40",
-                    )}
-                    onClick={() => open(index)}
-                  >
-                    {question.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          {fitsInline ? (
+            <ol className="hidden shrink-0 gap-1 @min-[560px]:flex">
+              {questions.map((question, index) => {
+                const answer = progress.answers[question.label];
+                return (
+                  <li key={question.label}>
+                    <button
+                      type="button"
+                      aria-label={question.title}
+                      className={cn(
+                        "h-5 rounded-md px-1.5 font-mono text-2xs transition-colors",
+                        answer?.kind === "skip"
+                          ? "text-muted-foreground/60 line-through"
+                          : answer?.kind === "explain"
+                            ? "text-muted-foreground underline decoration-dotted underline-offset-2"
+                            : answer
+                              ? "bg-foreground/10 text-foreground"
+                              : "text-muted-foreground hover:bg-foreground/5",
+                        index === activeIndex &&
+                          done < questions.length &&
+                          "ring-1 ring-foreground/40",
+                      )}
+                      onClick={() => openQuestion(index)}
+                    >
+                      {question.label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
         </div>
       </ComposerBanner.Root>
     </ComposerBanner.Attachment>

@@ -506,23 +506,23 @@ export function resolveTimelineMinimapHasPersistentGutter(sideGutter: number): b
   return sideGutter >= TIMELINE_MINIMAP_PERSISTENT_GUTTER;
 }
 
-const TIMELINE_MINIMAP_HIT_STRIP_LEFT = 32;
+const TIMELINE_MINIMAP_HIT_STRIP_INSET = 32;
 const TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH = 40;
 const TIMELINE_MINIMAP_NAVIGATION_REACH = 14;
 
-export function resolveTimelineMinimapHitStrip(measuredSideGutter: number) {
+export function resolveTimelineMinimapHitStrip(measuredSideGutter: number, scrollbarInset: number) {
   const sideGutter = Number.isFinite(measuredSideGutter)
     ? Math.max(0, Math.floor(measuredSideGutter))
     : 0;
-  if (sideGutter < TIMELINE_MINIMAP_HIT_STRIP_LEFT + TIMELINE_MINIMAP_NAVIGATION_REACH) {
-    // Keep a hover target in the gutter, to the left of the sidebar restore handle.
-    return { left: 0, width: Math.min(8, sideGutter) };
+  if (sideGutter < TIMELINE_MINIMAP_HIT_STRIP_INSET + TIMELINE_MINIMAP_NAVIGATION_REACH) {
+    // The scroller clips pointer targets inside its reserved scrollbar gutter.
+    return { inset: scrollbarInset, width: Math.min(8, Math.max(0, sideGutter - scrollbarInset)) };
   }
   return {
-    left: TIMELINE_MINIMAP_HIT_STRIP_LEFT,
+    inset: TIMELINE_MINIMAP_HIT_STRIP_INSET,
     width: Math.min(
       TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH,
-      sideGutter - TIMELINE_MINIMAP_HIT_STRIP_LEFT,
+      sideGutter - TIMELINE_MINIMAP_HIT_STRIP_INSET,
     ),
   };
 }

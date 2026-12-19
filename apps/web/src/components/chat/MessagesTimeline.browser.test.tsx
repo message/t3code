@@ -2814,7 +2814,7 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
   });
 });
 
-it("keeps the selected minimap turn on assistive activation without pointer coordinates", async () => {
+it("keeps the selected right-side minimap turn on assistive activation without pointer coordinates", async () => {
   const onSelect = vi.fn();
   const items = Array.from({ length: 4 }, (_, index) => ({
     id: `turn-${index}`,
@@ -2832,7 +2832,8 @@ it("keeps the selected minimap turn on assistive activation without pointer coor
       <TimelineMinimap
         ref={ref}
         hasPersistentGutter
-        hitStrip={{ left: 0, width: 24 }}
+        side="right"
+        hitStrip={{ inset: 0, width: 24 }}
         items={items}
         stripMap={new Map()}
         scrollNode={document.body}
@@ -2877,7 +2878,8 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
             <TimelineMinimap
               ref={createRef()}
               hasPersistentGutter
-              hitStrip={{ left: 0, width: 24 }}
+              side="left"
+              hitStrip={{ inset: 0, width: 24 }}
               items={items}
               stripMap={new Map()}
               scrollNode={popoutWindow.document.body}

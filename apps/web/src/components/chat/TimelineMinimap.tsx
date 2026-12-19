@@ -16,6 +16,9 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+
+type MinimapSide = ClientSettings["timelineMinimapSide"];
 
 // A release outside the window can skip `mouseup`, so the next button-free
 // `mousemove` also counts.
@@ -38,15 +41,17 @@ function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () 
 export function TimelineMinimap({
   ref,
   scrollNode,
+  side,
   hasPersistentGutter,
-  hitStrip: { left: hitStripLeft, width: hitStripWidth },
+  hitStrip: { inset: hitStripInset, width: hitStripWidth },
   items,
   stripMap,
   onSelect,
 }: {
   scrollNode: HTMLElement;
+  side: MinimapSide;
   hasPersistentGutter: boolean;
-  hitStrip: { left: number; width: number };
+  hitStrip: { inset: number; width: number };
   ref: Ref<{
     setCurrentIndex(index: number | null): void;
     setAtEnd(atEnd: boolean): void;
@@ -144,12 +149,15 @@ export function TimelineMinimap({
       className={cn(
         "group/minimap pointer-events-none absolute bottom-0 h-[calc(100cqh+var(--chat-header-height,0px))] w-18",
         // Align to the viewport edge even when the scroller's lane insets differ.
-        "left-[calc(50%-50cqw+(var(--chat-lane-inset-end,0px)-var(--chat-lane-inset-start,0px))/2)]",
+        side === "right"
+          ? "right-[calc(50%-50cqw+(var(--chat-lane-inset-start,0px)-var(--chat-lane-inset-end,0px))/2)]"
+          : "left-[calc(50%-50cqw+(var(--chat-lane-inset-end,0px)-var(--chat-lane-inset-start,0px))/2)]",
         hasPersistentGutter
           ? "opacity-100"
           : "hidden opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100 [@media(pointer:fine)]:block",
       )}
       data-testid="timeline-minimap"
+      data-side={side}
       data-persistent-gutter={hasPersistentGutter ? "true" : "false"}
     >
       <div className="relative h-full w-full select-none">
@@ -173,12 +181,13 @@ export function TimelineMinimap({
           }}
           style={{
             height: resolveTimelineMinimapHeightStyle(items.length),
-            left: hitStripLeft,
+            [side]: hitStripInset,
             width: hitStripWidth,
           }}
         >
           <TimelineMinimapNavigationButton
             direction="previous"
+            side={side}
             disabled={previousItem === null}
             interactive={navigationInteractive}
             onClick={() => {
@@ -244,7 +253,8 @@ export function TimelineMinimap({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+                    "pointer-events-none absolute h-0.5 w-6 -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+                    side === "right" ? "right-0 origin-right" : "left-0 origin-left",
                     activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
                     activeDistance === 0
                       ? "scale-x-100"
@@ -273,6 +283,7 @@ export function TimelineMinimap({
           </button>
           <TimelineMinimapNavigationButton
             direction="next"
+            side={side}
             disabled={nextItem === null}
             interactive={navigationInteractive}
             onClick={() => {
@@ -293,7 +304,8 @@ export function TimelineMinimap({
         // Display-only: it overlaps the message column, and the strip keeps tracking beneath it.
         <div
           className={cn(
-            "pointer-events-none absolute bottom-0 left-0 top-[calc(-1*var(--chat-header-height,0px))] z-40 select-none",
+            "pointer-events-none absolute bottom-0 top-[calc(-1*var(--chat-header-height,0px))] z-40 select-none",
+            side === "right" ? "right-0" : "left-0",
             !hasPersistentGutter && "transition-opacity duration-150 starting:opacity-0",
           )}
         >
@@ -301,11 +313,14 @@ export function TimelineMinimap({
             className="absolute top-1/2 -translate-y-1/2"
             style={{
               height: resolveTimelineMinimapHeightStyle(items.length),
-              left: hitStripLeft,
+              [side]: hitStripInset,
             }}
           >
             <span
-              className="absolute left-8 w-80 -translate-y-1/2"
+              className={cn(
+                "absolute w-80 max-w-[calc(100cqw-4rem)] -translate-y-1/2",
+                side === "right" ? "right-8" : "left-8",
+              )}
               style={{ top: `${activeTopPercent}%` }}
             >
               <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
@@ -335,11 +350,13 @@ export function TimelineMinimap({
 
 function TimelineMinimapNavigationButton({
   direction,
+  side,
   disabled,
   interactive,
   onClick,
 }: {
   direction: "previous" | "next";
+  side: MinimapSide;
   disabled: boolean;
   interactive: boolean;
   onClick: () => void;
@@ -355,7 +372,8 @@ function TimelineMinimapNavigationButton({
         render={
           <span
             className={cn(
-              "absolute left-1 z-10 inline-flex -translate-x-1/2 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
+              "absolute z-10 inline-flex opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
+              side === "right" ? "right-1 translate-x-1/2" : "left-1 -translate-x-1/2",
               interactive ? "pointer-events-auto" : "pointer-events-none",
               previous ? "bottom-[calc(100%+6px)]" : "top-[calc(100%+6px)]",
             )}

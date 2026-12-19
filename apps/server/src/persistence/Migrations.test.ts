@@ -4,18 +4,21 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Ref from "effect/Ref";
 import * as Logger from "effect/Logger";
 import * as Console from "effect/Console";
 import * as NodeUtil from "node:util";
+import { MessageId, ThreadId } from "@t3tools/contracts";
 import type { DatabaseMigrationProgress as Progress } from "@t3tools/contracts";
 import {
   databaseMigrationProgress,
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import * as QuestionRoundAnswers from "./QuestionRoundAnswers.ts";
 
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 
@@ -39,6 +42,41 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
+  it.effect("persists and clears timestamped question round answers after an upgrade", () =>
+    Effect.gen(function* () {
+      yield* runMigrations({ toMigrationInclusive: 166 });
+      yield* runMigrations();
+      const repository = yield* QuestionRoundAnswers.QuestionRoundAnswersRepository;
+      const input = {
+        threadId: ThreadId.make("export-thread"),
+        messageId: MessageId.make("export-questions"),
+        questionLabel: "Q2",
+        answer: { kind: "edit", text: "Use `daily-export.csv`." } as const,
+      };
+
+      const answeredAt = yield* repository.set(input);
+      if (answeredAt === null) return yield* Effect.die("Expected a timestamp for a saved answer");
+      assert.deepStrictEqual(yield* repository.listByThread(input.threadId), [
+        {
+          messageId: input.messageId,
+          questionLabel: input.questionLabel,
+          answer: input.answer,
+          answeredAt,
+        },
+      ]);
+      assert.deepStrictEqual(yield* repository.listByThread(ThreadId.make("other-thread")), []);
+      assert.isNull(yield* repository.set({ ...input, answer: null }));
+      assert.deepStrictEqual(yield* repository.listByThread(input.threadId), []);
+    }).pipe(
+      Effect.provide(
+        Layer.provideMerge(
+          QuestionRoundAnswers.layer,
+          NodeSqliteClient.layer({ filename: ":memory:" }),
+        ),
+      ),
+    ),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

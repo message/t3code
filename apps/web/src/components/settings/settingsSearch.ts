@@ -420,6 +420,11 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("wide full width inline page render chart dashboard artifact centered")],
   },
   {
+    id: "timeline-minimap-position",
+    title: msg("Timeline minimap position"),
+    to: "/settings/appearance",
+  },
+  {
     id: "thread-details-items",
     title: msg("Thread details"),
     to: "/settings/appearance",
