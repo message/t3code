@@ -70,6 +70,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "~/keybindings";
 import { randomUUID } from "~/lib/utils";
+import { SPEECH_SPACE_HOLD_MS } from "~/speech/useDictationShortcut";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { previewBridge } from "./previewBridge";
@@ -802,6 +803,7 @@ export function PreviewView({
     // The guest learns only the dictation chords, never the whole keybinding config.
     const voice: DesktopPreviewAnnotationVoiceConfig = {
       sessionId: randomUUID(),
+      spaceHold: { delayMs: SPEECH_SPACE_HOLD_MS, hint: gt`Or hold Space in the draft` },
       shortcuts: effectiveShortcutsForCommand(keybindings, "composer.dictation", {
         context: { previewFocus: true, previewOpen: true, editableFocus: true },
       }),

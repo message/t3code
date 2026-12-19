@@ -141,7 +141,12 @@ export function PreviewAnnotationSpeech({
             cursor: Math.min(event.cursor, event.text.length),
             selectionEnd: Math.min(event.selectionEnd ?? event.cursor, event.text.length),
           };
-          if (event.action === "focus" || event.action === "key" || event.action === "start")
+          if (
+            event.action === "focus" ||
+            event.action === "key" ||
+            event.action === "start" ||
+            event.action === "hold-space"
+          )
             guestFocused.current = true;
           if (event.action === "blur") guestFocused.current = false;
           const value = current.current.speech;
@@ -152,6 +157,9 @@ export function PreviewAnnotationSpeech({
               break;
             case "start":
               void value.start();
+              break;
+            case "hold-space":
+              keys.current?.holdSpace();
               break;
             case "stop":
               void value.stop();

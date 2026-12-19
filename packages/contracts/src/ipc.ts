@@ -1311,6 +1311,12 @@ export const DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER = "__t3DesktopPreviewReco
 export const DesktopPreviewAnnotationVoiceConfigSchema = Schema.Struct({
   sessionId: Schema.String.check(Schema.isMaxLength(64)),
   shortcuts: Schema.Array(KeybindingShortcut).check(Schema.isMaxLength(16)),
+  spaceHold: Schema.optionalKey(
+    Schema.Struct({
+      delayMs: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 })),
+      hint: Schema.String.check(Schema.isMaxLength(256)),
+    }),
+  ),
 });
 export type DesktopPreviewAnnotationVoiceConfig =
   typeof DesktopPreviewAnnotationVoiceConfigSchema.Type;
@@ -1323,6 +1329,7 @@ export const DesktopPreviewAnnotationVoiceEventSchema = Schema.Struct({
   action: Schema.Literals([
     "sync",
     "start",
+    "hold-space",
     "stop",
     "cancel",
     "skip",
