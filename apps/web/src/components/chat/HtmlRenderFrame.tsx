@@ -1,7 +1,14 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  AssistantCitation,
+  EnvironmentId,
+  MessageId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import {
   HTML_RENDER_COLUMN_WIDTH,
   HTML_RENDER_FULLSCREEN_PARAM,
+  HTML_RENDER_SELECTION_PARAM,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   type HtmlRenderReference,
@@ -39,6 +46,11 @@ export function HtmlRenderFrame(props: {
   readonly environmentId: EnvironmentId;
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;
+  readonly citationMessageId?: MessageId | undefined;
+  readonly onCite?:
+    | ((citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean)
+    | undefined;
+  readonly onAskInSideChat?: ((citation: AssistantCitation) => boolean) | undefined;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
 }) {
   const gt = useGT();
@@ -69,7 +81,15 @@ export function HtmlRenderFrame(props: {
   if (loaded === null && assetUrl._tag === "Success") {
     setLoaded({ src: assetUrl.url, expiresAt: assetUrl.expiresAt });
   }
-  const src = loaded?.src ?? null;
+  const src =
+    loaded === null
+      ? null
+      : (() => {
+          if (loaded.src.startsWith("blob:")) return loaded.src;
+          const inlineUrl = new URL(loaded.src, window.location.href);
+          inlineUrl.searchParams.set(HTML_RENDER_SELECTION_PARAM, "");
+          return inlineUrl.href;
+        })();
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
@@ -110,7 +130,7 @@ export function HtmlRenderFrame(props: {
                   onClick={async () => {
                     const url =
                       loaded !== null && loaded.expiresAt - Date.now() > MIN_URL_LIFE_MS
-                        ? src
+                        ? loaded.src
                         : await refresh().catch(() => null);
                     if (url !== null) {
                       const fullscreenUrl = new URL(url, window.location.href);
@@ -140,6 +160,9 @@ export function HtmlRenderFrame(props: {
               src={expandedSrc}
               htmlRender={props.htmlRender}
               threadRef={props.threadRef}
+              citationMessageId={props.citationMessageId}
+              onCite={props.onCite}
+              onAskInSideChat={props.onAskInSideChat}
               onClose={() => setExpandedSrc(null)}
             />
           ) : null}

@@ -20,6 +20,8 @@ export type AssistantCitationSourceAnchor = {
   viewport: HTMLElement;
   /** Where Cite was clicked, relative to `source`. */
   clickedAt?: { x: number; y: number };
+  /** Screen rect for selections inside an opaque-origin iframe where host ranges have no text rects. */
+  rect?: DOMRect;
 };
 
 export function findAssistantCitationSourceAnchor(

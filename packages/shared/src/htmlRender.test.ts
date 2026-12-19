@@ -5,6 +5,7 @@ import {
   injectHtmlRenderBootstrap,
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
+  readHtmlRenderSelection,
 } from "./htmlRender.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
 
@@ -142,6 +143,49 @@ describe("readHtmlRenderImageRequest", () => {
         }),
       ).toEqual({ images: [{ src: generic, name: "Image" }], index: 0 });
     }
+  });
+});
+
+describe("readHtmlRenderSelection", () => {
+  it("validates select and clear notifications from the frame", () => {
+    const notify = (params: unknown) => ({
+      jsonrpc: "2.0",
+      method: "t3/notifications/selection",
+      params,
+    });
+    const selector = {
+      text: "Hello world",
+      start: 6,
+      end: 17,
+      prefix: "Intro ",
+      suffix: " done",
+    };
+    const rect = { left: 10, top: 20, right: 90, bottom: 38 };
+    expect(readHtmlRenderSelection(notify(null))).toEqual({ kind: "clear" });
+    expect(
+      readHtmlRenderSelection(
+        notify({ selector, tooLong: false, rect, release: { x: 88, y: 30 } }),
+      ),
+    ).toEqual({
+      kind: "select",
+      selection: { selector, tooLong: false, rect, release: { x: 88, y: 30 } },
+    });
+    expect(
+      readHtmlRenderSelection(notify({ selector: { ...selector, end: 5 }, rect, release: null })),
+    ).toBeUndefined();
+    expect(
+      readHtmlRenderSelection(
+        notify({ selector: { ...selector, text: "a".repeat(8_001) }, rect, release: null }),
+      ),
+    ).toBeUndefined();
+    expect(
+      readHtmlRenderSelection(notify({ selector, rect: { ...rect, right: 5 }, release: null })),
+    ).toBeUndefined();
+    expect(
+      readHtmlRenderSelection(
+        notify({ selector, rect: { ...rect, top: Number.NaN }, release: null }),
+      ),
+    ).toBeUndefined();
   });
 });
 

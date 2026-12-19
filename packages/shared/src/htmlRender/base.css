@@ -39,3 +39,11 @@ samp {
 :where(img:not(a[href] img, button img)) {
   cursor: zoom-in;
 }
+
+::highlight(t3-assistant-citation) {
+  background-color: color-mix(
+    in oklab,
+    var(--primary) calc(var(--assistant-citation-highlight-opacity, 0) * 100%),
+    transparent
+  );
+}

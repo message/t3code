@@ -2,6 +2,7 @@ import type { LegendListRef } from "@legendapp/list/react";
 import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
 import { type M, useMessages, msg } from "gt-react";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { htmlRenderHighlightCitationMessage } from "@t3tools/shared/htmlRender";
 import {
   resolveAssistantCitationRange,
   type AssistantCitationSourceAnchor,
@@ -56,11 +57,13 @@ export function observeAssistantCitationCommentSource({
     dispose();
     onUnavailable();
   };
+  const isHtmlRender = source.dataset.assistantCitationKind === "html-render";
   const validate = (sourceChanged: boolean): boolean => {
     if (!source.isConnected || !viewport.contains(source)) {
       unavailable();
       return false;
     }
+    if (isHtmlRender) return true;
     if (
       sourceChanged ||
       range.collapsed ||
@@ -79,7 +82,7 @@ export function observeAssistantCitationCommentSource({
   };
 
   if (!validate(false)) return dispose;
-  if (view?.Highlight && registry) {
+  if (!isHtmlRender && view?.Highlight && registry) {
     const existing = registry.get(COMMENT_HIGHLIGHT_NAME);
     highlight = existing ?? new view.Highlight();
     highlight.add(range);
@@ -146,7 +149,18 @@ function observeAssistantCitationSource(
     selected.range.startOffset === selected.snapshot.startOffset &&
     selected.range.endContainer === selected.snapshot.endContainer &&
     selected.range.endOffset === selected.snapshot.endOffset;
+  const isHtmlRender = root.dataset.assistantCitationKind === "html-render";
+  let htmlHighlightTimer: number | null = null;
   const clear = () => {
+    if (htmlHighlightTimer !== null) {
+      window.clearTimeout(htmlHighlightTimer);
+      htmlHighlightTimer = null;
+    }
+    if (isHtmlRender) {
+      root
+        .querySelector("iframe")
+        ?.contentWindow?.postMessage(htmlRenderHighlightCitationMessage(null), "*");
+    }
     if (highlighted && registry?.get("t3-assistant-citation") === highlighted) {
       registry.delete("t3-assistant-citation");
     }
@@ -178,7 +192,7 @@ function observeAssistantCitationSource(
     const state = list.getState();
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
-    const range = resolveAssistantCitationRange(root, request.citation);
+    const range = isHtmlRender ? null : resolveAssistantCitationRange(root, request.citation);
     const rect = (range ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
@@ -227,13 +241,26 @@ function observeAssistantCitationSource(
       ) {
         root.focus({ preventScroll: true });
       }
-      if (!range) {
+      if (!range && !isHtmlRender) {
         toastManager.add({
           type: "warning",
           title: m(msg("The quoted text has changed")),
           description: m(msg("Showing the source response. The saved quote is unchanged.")),
         });
       }
+    }
+    if (isHtmlRender) {
+      if (htmlHighlightTimer === null) {
+        const { text, start, end, prefix, suffix } = request.citation;
+        root
+          .querySelector("iframe")
+          ?.contentWindow?.postMessage(
+            htmlRenderHighlightCitationMessage({ text, start, end, prefix, suffix }),
+            "*",
+          );
+        htmlHighlightTimer = window.setTimeout(finishHighlight, CITATION_HIGHLIGHT_TOTAL_MS);
+      }
+      return;
     }
     if (!range) {
       finishHighlight();
@@ -361,6 +388,7 @@ export function AssistantCitationSource({
   itemKey,
   request,
   listRef,
+  kind,
   children,
 }: {
   messageId: MessageId;
@@ -368,6 +396,7 @@ export function AssistantCitationSource({
   itemKey: string;
   request: AssistantCitationTarget | null;
   listRef: RefObject<LegendListRef | null>;
+  kind?: "html-render";
   children: ReactNode;
 }) {
   const m = useMessages();
@@ -386,6 +415,7 @@ export function AssistantCitationSource({
       tabIndex={-1}
       className="outline-none"
       data-assistant-citation-source={messageId}
+      data-assistant-citation-kind={kind}
       data-assistant-citation-environment={threadRef?.environmentId}
       data-assistant-citation-thread={threadRef?.threadId}
     >

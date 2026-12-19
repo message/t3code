@@ -69,10 +69,20 @@ function saveOffset(popup: HTMLElement | null) {
 }
 
 /** Where the comment popup attaches; its in-view check must use the same rect. */
-function resolveCommentAnchorRect({ source, range, clickedAt }: AssistantCitationSourceAnchor) {
+function resolveCommentAnchorRect({
+  source,
+  range,
+  clickedAt,
+  rect: frameSelectionRect,
+}: AssistantCitationSourceAnchor) {
   const bounds = source.getBoundingClientRect();
   if (clickedAt) {
     return new DOMRect(bounds.left + clickedAt.x, bounds.top + clickedAt.y, 0, 0);
+  }
+  if (frameSelectionRect) {
+    const left = Math.min(Math.max(frameSelectionRect.left, bounds.left), bounds.right);
+    const right = Math.max(Math.min(frameSelectionRect.right, bounds.right), left);
+    return new DOMRect(left, frameSelectionRect.top, right - left, frameSelectionRect.height);
   }
   const rects = range.getClientRects();
   const rect = rects.item(rects.length - 1) ?? range.getBoundingClientRect();
