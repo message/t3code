@@ -23970,5 +23970,13 @@
       "c": "Neuen Thread"
     },
     " starten"
-  ]
+  ],
+  "ef5c46f7749feec3": "Das Theme enthält ein ungültiges Bild für den Seitenleistenkopf.",
+  "eac52ca9aed5dff7": "Das aktive Theme legt das Bild im Seitenleistenkopf fest.",
+  "1c7fbf8bbff12cf9": "Darstellungseinstellung verwenden",
+  "6ef171a2d28931da": "Hochgeladenes Bild",
+  "c9f9126ecf276b65": "Wähle ein PNG-, JPEG- oder WebP-Bild mit bis zu 50 MB.",
+  "3f048e05994670b8": "Das Bild für den Seitenleistenkopf konnte nicht geladen werden. Wähle ein anderes Bild.",
+  "247268b9a94fcd32": "Bild hochladen",
+  "dd3925a905fcdafb": "Bild im Seitenleistenkopf"
 }

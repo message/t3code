@@ -19,6 +19,7 @@ import {
   resolveSidebarStageBackdropVariant,
   type SidebarStageBackdropVariant,
   useEnvironmentStageLabel,
+  useThemeSidebarHeaderArtwork,
 } from "../SidebarStageBackdrop";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -122,17 +123,20 @@ export function AppearanceSettingsPanel() {
     )?.[1] ?? ENVIRONMENT_IDENTIFICATION_LABELS[settings.environmentIdentificationMode],
   );
   const effectiveEnvironmentIdentificationMode = useEnvironmentIdentificationMode();
+  const themeSidebarHeaderArtwork = useThemeSidebarHeaderArtwork();
   const themeHidesEnvironmentArtwork =
     effectiveEnvironmentIdentificationMode === "pill" &&
     resolveSidebarStageBackdropVariant(
       environmentStageLabel,
       settings.environmentIdentificationMode,
     ) !== null;
-  const environmentIdentificationDescription = themeHidesEnvironmentArtwork
-    ? gt`Only built-in themes follow the channel artwork, so this theme shows the version pill. Pick a fixed artwork to show it anyway.`
-    : environmentStageVariant
-      ? gt`Choose how Dev and Nightly environments are identified.`
-      : gt`Show Dev or Nightly artwork in the sidebar header.`;
+  const environmentIdentificationDescription = themeSidebarHeaderArtwork
+    ? gt`The active theme overrides the sidebar header image.`
+    : themeHidesEnvironmentArtwork
+      ? gt`Only built-in themes follow the channel artwork, so this theme shows the version pill. Pick a fixed artwork to show it anyway.`
+      : environmentStageVariant
+        ? gt`Choose how Dev and Nightly environments are identified.`
+        : gt`Show Dev or Nightly artwork in the sidebar header.`;
   const glassOpacityRatio =
     (settings.glassOpacity - MIN_GLASS_OPACITY) / (MAX_GLASS_OPACITY - MIN_GLASS_OPACITY);
   const glassOpacitySliderStyle = {

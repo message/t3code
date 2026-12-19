@@ -1,10 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
-import { useId } from "react";
+import type { ThemeSidebarHeaderArtwork } from "@t3tools/shared/themePalettes";
+import { useId, useSyncExternalStore } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
+import { useTheme } from "../hooks/useTheme";
+import {
+  getThemeDefinition,
+  getThemePreviewSidebarHeaderArtwork,
+  resolveThemeHalf,
+  subscribeToCustomThemes,
+  subscribeToThemePreview,
+} from "../themePalette";
 
 export type SidebarStageBackdropVariant = "nightly" | "dev";
 export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
@@ -53,19 +62,50 @@ export function useSidebarStageBackdropVariant(
   return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), mode);
 }
 
-export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdropVariant }) {
+export function useThemeSidebarHeaderArtwork(): ThemeSidebarHeaderArtwork | undefined {
+  const { resolvedTheme, theme, themeHalves } = useTheme();
+  const activeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
+  const artwork = useSyncExternalStore(
+    subscribeToCustomThemes,
+    () => getThemeDefinition(activeTheme)?.sidebarHeaderArtwork,
+    () => undefined,
+  );
+  const draft = useSyncExternalStore(
+    subscribeToThemePreview,
+    getThemePreviewSidebarHeaderArtwork,
+    () => null,
+  );
+  return draft === null ? artwork : draft;
+}
+
+export function useSidebarHeaderArtwork(stageLabel: string, mode: EnvironmentIdentificationMode) {
+  const artwork = useThemeSidebarHeaderArtwork();
+  if (artwork === "none") return null;
+  return artwork ?? resolveSidebarStageBackdropVariant(stageLabel, mode);
+}
+
+export function SidebarStageBackdrop({
+  artwork,
+}: {
+  artwork: Exclude<ThemeSidebarHeaderArtwork, "none">;
+}) {
   return (
     <div
       aria-hidden
       className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
     >
-      <StageBackdropArt variant={variant} />
+      {typeof artwork === "object" ? (
+        <div className="relative size-full bg-black">
+          <img src={artwork.image} alt="" className="size-full object-cover" draggable={false} />
+          <div className="absolute inset-0 bg-black/55" />
+        </div>
+      ) : artwork === "nightly" ? (
+        <NightlySkyArt />
+      ) : (
+        <DevBlueprintArt />
+      )}
     </div>
   );
-}
-
-function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {

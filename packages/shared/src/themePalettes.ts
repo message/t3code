@@ -111,6 +111,8 @@ export type ThemeSyntax = Readonly<
     Readonly<{ color?: string; font_style?: "italic" | "normal"; font_weight?: 400 | 700 }>
   >
 >;
+export type ThemeSidebarHeaderArtwork = "none" | "dev" | "nightly" | Readonly<{ image: string }>;
+
 export type ThemeDefinition = Readonly<{
   id: string;
   label: string;
@@ -120,6 +122,7 @@ export type ThemeDefinition = Readonly<{
   syntax?: Readonly<Partial<Record<ThemeAppearance, ThemeSyntax>>>;
   collection?: Readonly<{ id: string; label: string }>;
   sidebarArtwork?: boolean;
+  sidebarHeaderArtwork?: ThemeSidebarHeaderArtwork;
   managed?: boolean;
   /** Custom styles for web and desktop. */
   css?: string;

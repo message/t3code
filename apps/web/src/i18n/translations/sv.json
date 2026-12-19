@@ -23741,5 +23741,13 @@
       "i": 1,
       "c": "ny tråd"
     }
-  ]
+  ],
+  "ef5c46f7749feec3": "Temat har en ogiltig bild för sidofältets sidhuvud.",
+  "eac52ca9aed5dff7": "Det aktiva temat bestämmer bilden i sidofältets sidhuvud.",
+  "1c7fbf8bbff12cf9": "Använd utseendeinställningen",
+  "6ef171a2d28931da": "Uppladdad bild",
+  "c9f9126ecf276b65": "Välj en PNG-, JPEG- eller WebP-bild på högst 50 MB.",
+  "3f048e05994670b8": "Det gick inte att läsa in bilden för sidofältets sidhuvud. Prova en annan bild.",
+  "247268b9a94fcd32": "Ladda upp bild",
+  "dd3925a905fcdafb": "Bild i sidofältets sidhuvud"
 }
