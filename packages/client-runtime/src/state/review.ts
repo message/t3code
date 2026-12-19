@@ -218,6 +218,11 @@ export function createReviewEnvironmentAtoms<R, E>(
       tag: WS_METHODS.reviewGetBranchCommits,
       staleTimeMs: 5_000,
     }),
+    resolveCommit: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:review:resolve-commit",
+      tag: WS_METHODS.reviewResolveCommit,
+      staleTimeMs: 30_000,
+    }),
     diffPreview,
     /**
      * Call before refreshing a preview for a user Refresh: once it settles, its loaded patches

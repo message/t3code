@@ -17,6 +17,7 @@ const contextChipVariants = cva(
         file: "[--context-chip-accent:var(--context-chip-file)]",
         mention: "[--context-chip-accent:var(--context-chip-mention)]",
         "file-link": "[--context-chip-accent:var(--context-chip-file-link)]",
+        "git-commit": "[--context-chip-accent:var(--context-chip-git-commit)]",
         terminal: "[--context-chip-accent:var(--context-chip-terminal)]",
         element: "[--context-chip-accent:var(--context-chip-element)]",
         "preview-annotation": "[--context-chip-accent:var(--context-chip-preview-annotation)]",

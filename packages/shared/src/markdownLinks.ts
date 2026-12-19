@@ -360,6 +360,146 @@ export function bareInlineCodeFileName(codeText: string): string | null {
   return looksLikeHostname(name, false) ? null : name;
 }
 
+const BARE_COMMIT_SHA_PATTERN = /^(?:[0-9a-f]{7,40}|[0-9a-f]{64})$/i;
+
+/**
+ * Inline code shaped like a Git commit SHA (7-40 hex chars, or 64 for SHA-256), including numeric
+ * SHAs like `5756924`. A renderer links one only after Git confirms it resolves to a commit.
+ */
+export function bareInlineCodeCommitSha(codeText: string): string | null {
+  const sha = codeText.trim();
+  if (!BARE_COMMIT_SHA_PATTERN.test(sha)) return null;
+  return sha.toLowerCase();
+}
+
+export type InlineGitReferenceMatch =
+  | {
+      readonly kind: "commit";
+      readonly start: number;
+      readonly end: number;
+      readonly text: string;
+      readonly sha: string;
+    }
+  | {
+      readonly kind: "reference";
+      readonly start: number;
+      readonly end: number;
+      readonly text: string;
+      readonly repository: string | undefined;
+      readonly number: number;
+    };
+
+// Rejects hyphenated identifiers (UUIDs, worktree names) and paths.
+const PLAIN_TEXT_GIT_REFERENCE_PATTERN =
+  /(?<![\w./\\-])(?:([\w.-]+\/[\w.-]+|[\w-]+)?#([1-9]\d*)|GH-([1-9]\d*)|([0-9a-f]{7,40}|[0-9a-f]{64})(?![\w/\\@-]|\.{1,3}\w))(?![\w])/giu;
+
+const STANDALONE_ISSUE_REFERENCE_PATTERN =
+  /^\(?((?:[\w.-]+\/[\w.-]+|[\w-]+)?#([1-9]\d*)|GH-([1-9]\d*))\)?$/iu;
+
+// Inside inline code, bare `#123456` outside parentheses can be a CSS hex color;
+// parenthesized `(#36)`, `GH-36`, and `repo#36` / `owner/repo#36` are unambiguous references.
+const INLINE_CODE_ISSUE_REFERENCE_PATTERN =
+  /\(((?:[\w.-]+\/[\w.-]+|[\w-]+)?#([1-9]\d*)|GH-([1-9]\d*))\)|(?<![\w./\\-])(([\w.-]+\/[\w.-]+|[\w-]+)#([1-9]\d*)|GH-([1-9]\d*))(?![\w])/giu;
+
+const GIT_REFERENCE_CANDIDATE_PATTERN = /#\d|GH-\d|[0-9a-f]{7}/i;
+
+function parseIssueReference(
+  raw: string,
+  numberText: string | undefined,
+  prefixedNumberText: string | undefined,
+): { readonly repository: string | undefined; readonly number: number } | null {
+  const parsedNumber = Number.parseInt(numberText ?? prefixedNumberText ?? "", 10);
+  if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) return null;
+  if (prefixedNumberText !== undefined) return { repository: undefined, number: parsedNumber };
+  const hashIndex = raw.indexOf("#");
+  const qualifier = hashIndex > 0 ? raw.slice(0, hashIndex) : undefined;
+  return { repository: qualifier || undefined, number: parsedNumber };
+}
+
+/**
+ * Git commit SHAs and issue/PR references inside plain chat prose. Callers verify commits against
+ * Git before linking them so coincidental hex or numeric words stay plain text.
+ */
+export function matchPlainTextGitReferences(text: string): ReadonlyArray<InlineGitReferenceMatch> {
+  if (!GIT_REFERENCE_CANDIDATE_PATTERN.test(text)) return [];
+  const matches: InlineGitReferenceMatch[] = [];
+  for (const match of text.matchAll(PLAIN_TEXT_GIT_REFERENCE_PATTERN)) {
+    const [raw, issueRepo, issueNumber, prefixedIssue, sha] = match;
+    const start = match.index;
+    const end = start + raw.length;
+    if (issueNumber !== undefined || prefixedIssue !== undefined) {
+      const parsedNumber = Number.parseInt(issueNumber ?? prefixedIssue ?? "", 10);
+      if (!Number.isSafeInteger(parsedNumber) || parsedNumber <= 0) continue;
+      matches.push({
+        kind: "reference",
+        start,
+        end,
+        text: raw,
+        repository: issueRepo || undefined,
+        number: parsedNumber,
+      });
+    } else if (sha !== undefined) {
+      matches.push({
+        kind: "commit",
+        start,
+        end,
+        text: raw,
+        sha: sha.toLowerCase(),
+      });
+    }
+  }
+  return matches;
+}
+
+/**
+ * Issue/PR references inside inline code: standalone `#36` / `(#36)`, parenthesized `(#36)`, or
+ * qualified `GH-36` / `repo#36` / `owner/repo#36` anywhere in commit subjects or notes.
+ */
+export function matchInlineCodeIssueReferences(
+  codeText: string,
+): ReadonlyArray<Extract<InlineGitReferenceMatch, { readonly kind: "reference" }>> {
+  if (!codeText.includes("#") && !/GH-\d/i.test(codeText)) return [];
+  const leadingSpaces = codeText.length - codeText.trimStart().length;
+  const trimmed = codeText.trim();
+  const standalone = STANDALONE_ISSUE_REFERENCE_PATTERN.exec(trimmed);
+  if (standalone) {
+    const raw = standalone[1]!;
+    const parsed = parseIssueReference(raw, standalone[2], standalone[3]);
+    if (parsed === null) return [];
+    const offsetInTrimmed = trimmed.indexOf(raw);
+    const start = leadingSpaces + offsetInTrimmed;
+    return [
+      {
+        kind: "reference",
+        start,
+        end: start + raw.length,
+        text: raw,
+        repository: parsed.repository,
+        number: parsed.number,
+      },
+    ];
+  }
+  const matches: Array<Extract<InlineGitReferenceMatch, { readonly kind: "reference" }>> = [];
+  for (const match of codeText.matchAll(INLINE_CODE_ISSUE_REFERENCE_PATTERN)) {
+    const isParenthesized = match[1] !== undefined;
+    const raw = isParenthesized ? match[1]! : match[4]!;
+    const numberText = isParenthesized ? match[2] : match[6];
+    const prefixedNumberText = isParenthesized ? match[3] : match[7];
+    const parsed = parseIssueReference(raw, numberText, prefixedNumberText);
+    if (parsed === null) continue;
+    const start = match.index + (isParenthesized ? 1 : 0);
+    matches.push({
+      kind: "reference",
+      start,
+      end: start + raw.length,
+      text: raw,
+      repository: parsed.repository,
+      number: parsed.number,
+    });
+  }
+  return matches;
+}
+
 export function safeDecodeURIComponent(value: string): string {
   try {
     return decodeURIComponent(value);

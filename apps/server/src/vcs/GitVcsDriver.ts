@@ -29,6 +29,8 @@ import {
   type VcsCreateWorktreeResult,
   type ReviewBranchCommitsInput,
   type ReviewBranchCommitsResult,
+  type ReviewResolveCommitInput,
+  type ReviewResolveCommitResult,
   type ReviewDiffPreviewInput,
   type ReviewDiffPreviewResult,
   type ReviewDiffFileContentsInput,
@@ -502,6 +504,9 @@ export class GitVcsDriver extends Context.Service<
     readonly getReviewBranchCommits: (
       input: ReviewBranchCommitsInput,
     ) => Effect.Effect<ReviewBranchCommitsResult, GitCommandError>;
+    readonly getReviewCommitSummary: (
+      input: ReviewResolveCommitInput,
+    ) => Effect.Effect<ReviewResolveCommitResult, GitCommandError>;
     readonly getReviewDiffPreview: (
       input: ReviewDiffPreviewInput,
     ) => Effect.Effect<ReviewDiffPreviewResult, GitCommandError>;

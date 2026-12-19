@@ -9,10 +9,13 @@ import {
 import {
   INLINE_CODE_FILE_LINK_REGEX,
   absoluteFilePathMatches,
+  bareInlineCodeCommitSha,
   bareInlineCodeFileName,
   inlineCodeFilePathCandidate,
   isInlineCodeFileLink,
   isMarkdownFileLinkLabel,
+  matchInlineCodeIssueReferences,
+  matchPlainTextGitReferences,
   parseMarkdownFileLink,
 } from "./markdownLinks.ts";
 
@@ -80,6 +83,53 @@ describe("bareInlineCodeFileName", () => {
     expect(bareInlineCodeFileName("a.ts:10")).toBeNull();
     expect(bareInlineCodeFileName("foo bar.ts")).toBeNull();
     expect(bareInlineCodeFileName("Makefile")).toBeNull();
+  });
+});
+
+describe("git reference helpers", () => {
+  it("matches bare commit SHAs including numeric-only ones", () => {
+    expect(bareInlineCodeCommitSha(" 7e15d73101 ")).toBe("7e15d73101");
+    expect(bareInlineCodeCommitSha("7E15D73")).toBe("7e15d73");
+    expect(bareInlineCodeCommitSha("5756924")).toBe("5756924");
+    expect(bareInlineCodeCommitSha("abc123")).toBeNull();
+    expect(bareInlineCodeCommitSha("7e15d73101 foo")).toBeNull();
+  });
+
+  it("matches commits and issue/PR refs in prose without matching scoped packages or UUIDs", () => {
+    expect(
+      matchPlainTextGitReferences(
+        "In 7e15d73101 (#36), see @types/react and t3-32a38b2f-3b3767b462121168 and GH-12",
+      ),
+    ).toEqual([
+      { kind: "commit", start: 3, end: 13, text: "7e15d73101", sha: "7e15d73101" },
+      { kind: "reference", start: 15, end: 18, text: "#36", repository: undefined, number: 36 },
+      { kind: "reference", start: 75, end: 80, text: "GH-12", repository: undefined, number: 12 },
+    ]);
+  });
+
+  it("matches standalone, parenthesized, and qualified issue/PR refs in inline code", () => {
+    expect(
+      matchInlineCodeIssueReferences(
+        "feat(web): add empty view for cleared inbox and drafts (#36)",
+      ),
+    ).toEqual([
+      { kind: "reference", start: 56, end: 59, text: "#36", repository: undefined, number: 36 },
+    ]);
+    expect(matchInlineCodeIssueReferences("#36")).toEqual([
+      { kind: "reference", start: 0, end: 3, text: "#36", repository: undefined, number: 36 },
+    ]);
+    expect(matchInlineCodeIssueReferences("fix: close GH-36 and owner/repo#42")).toEqual([
+      { kind: "reference", start: 11, end: 16, text: "GH-36", repository: undefined, number: 36 },
+      {
+        kind: "reference",
+        start: 21,
+        end: 34,
+        text: "owner/repo#42",
+        repository: "owner/repo",
+        number: 42,
+      },
+    ]);
+    expect(matchInlineCodeIssueReferences("color: #123456")).toEqual([]);
   });
 });
 

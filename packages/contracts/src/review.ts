@@ -63,6 +63,22 @@ export const ReviewBranchCommitsResult = Schema.Struct({
 });
 export type ReviewBranchCommitsResult = typeof ReviewBranchCommitsResult.Type;
 
+export const ReviewResolveCommitInput = Schema.Struct({
+  cwd: NonBlankString,
+  sha: TrimmedNonEmptyString,
+});
+export type ReviewResolveCommitInput = typeof ReviewResolveCommitInput.Type;
+
+export const ReviewResolveCommitResult = Schema.Struct({
+  commit: Schema.NullOr(
+    Schema.Struct({
+      sha: Schema.String,
+      subject: Schema.String,
+    }),
+  ),
+});
+export type ReviewResolveCommitResult = typeof ReviewResolveCommitResult.Type;
+
 export const ReviewDiffPreviewSourceKind = Schema.Literals([
   "working-tree",
   "branch-range",

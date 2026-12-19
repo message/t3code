@@ -198,6 +198,26 @@ describe("theme files", () => {
     );
   });
 
+  it("lets git commit and reference colors follow the accent until pinned independently", () => {
+    const colors = createVividThemeColors("light", "#f4f9f2", "#1d8a4e");
+    expect(colors.gitCommit).toBe(colors.inlineCode);
+    expect(colors.gitReference).toBe(colors.inlineCode);
+
+    const recolored = updateThemeColorFamily("light", colors, "accent", "#c2571b");
+    expect(recolored.gitCommit).toBe(recolored.inlineCode);
+    expect(recolored.gitReference).toBe(recolored.inlineCode);
+
+    const pinnedCommit = updateThemeColorFamily("light", colors, "gitCommit", "#7a1fa2");
+    const afterAccent = updateThemeColorFamily("light", pinnedCommit, "accent", "#c2571b");
+    expect(afterAccent.gitCommit).toBe(pinnedCommit.gitCommit);
+    expect(afterAccent.gitReference).toBe(afterAccent.inlineCode);
+
+    const pinnedRef = updateThemeColorFamily("light", colors, "gitReference", "#00695c");
+    const afterAccentRef = updateThemeColorFamily("light", pinnedRef, "accent", "#c2571b");
+    expect(afterAccentRef.gitReference).toBe(pinnedRef.gitReference);
+    expect(afterAccentRef.gitCommit).toBe(afterAccentRef.inlineCode);
+  });
+
   it("lets stock palettes follow the accent and canvas, and fills an imported text color", () => {
     const stock = T3_CHAT_THEME.colors;
     const recolored = updateThemeColorFamily("light", stock, "accent", "#c2571b");

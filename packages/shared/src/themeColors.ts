@@ -149,6 +149,8 @@ function deriveInlineCode(canvas: ThemeRgbColor, accent: ThemeRgbColor) {
     inlineCodeBackground: themeRgbToThemeColor(background),
     inlineCode,
     fileLink: inlineCode,
+    gitCommit: inlineCode,
+    gitReference: inlineCode,
   };
 }
 
@@ -187,6 +189,12 @@ function followInlineCode(
       ? after.inlineCode
       : colors.inlineCode,
     fileLink: isSameThemeColor(colors.fileLink, before.fileLink) ? after.fileLink : colors.fileLink,
+    gitCommit: isSameThemeColor(colors.gitCommit, before.gitCommit)
+      ? after.gitCommit
+      : colors.gitCommit,
+    gitReference: isSameThemeColor(colors.gitReference, before.gitReference)
+      ? after.gitReference
+      : colors.gitReference,
   };
 }
 
@@ -205,6 +213,8 @@ export function withLegacyRoleDefaults(
     selectionForeground: overrides.selectionForeground ?? text,
     inlineCode,
     fileLink: overrides.fileLink ?? inlineCode,
+    gitCommit: overrides.gitCommit ?? overrides.fileLink ?? inlineCode,
+    gitReference: overrides.gitReference ?? overrides.fileLink ?? inlineCode,
     inlineCodeBackground:
       overrides.inlineCodeBackground ?? inlineCodeFillFor(colors.canvas, inlineCode),
     quote: overrides.quote ?? text,
@@ -237,6 +247,8 @@ export function withFileOverrides(
       overrides.selectionBackground ?? themeColorWithAlpha(derived.accent, DEFAULT_SELECTION_ALPHA),
     selectionForeground: overrides.selectionForeground ?? derived.text,
     fileLink: overrides.fileLink ?? derived.inlineCode,
+    gitCommit: overrides.gitCommit ?? overrides.fileLink ?? derived.inlineCode,
+    gitReference: overrides.gitReference ?? overrides.fileLink ?? derived.inlineCode,
     horizontalRule:
       overrides.horizontalRule ?? themeColorWithAlpha(derived.text, DEFAULT_HORIZONTAL_RULE_ALPHA),
     settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,

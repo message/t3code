@@ -2943,6 +2943,33 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("resolves short commit SHAs to full SHA and subject and rejects invalid ones", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* git(cwd, ["commit", "--allow-empty", "-m", "feat(web): empty view (#36)"]);
+        const fullSha = yield* git(cwd, ["rev-parse", "HEAD"]);
+        const shortSha = fullSha.slice(0, 10);
+
+        const found = yield* driver.getReviewCommitSummary({ cwd, sha: shortSha });
+        assert.deepStrictEqual(found, {
+          commit: { sha: fullSha, subject: "feat(web): empty view (#36)" },
+        });
+
+        const missing = yield* driver.getReviewCommitSummary({ cwd, sha: "deadbeef00" });
+        assert.deepStrictEqual(missing, { commit: null });
+
+        const invalid = yield* driver.getReviewCommitSummary({ cwd, sha: "--help" });
+        assert.deepStrictEqual(invalid, { commit: null });
+
+        // A branch whose name happens to be hex must not resolve as a commit SHA prefix.
+        yield* git(cwd, ["branch", "deadbeef"]);
+        const branchName = yield* driver.getReviewCommitSummary({ cwd, sha: "deadbeef" });
+        assert.deepStrictEqual(branchName, { commit: null });
+      }),
+    );
+
     it.effect("previews one selected commit, a merge against its first parent", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();

@@ -537,7 +537,7 @@ function contextChipVariables(colors: ThemeColors): Readonly<Record<string, stri
     ...(Object.entries(CONTEXT_CHIP_ACCENTS) as Array<[ContextChipAccentKind, string]>).map(
       ([kind, accent]): [string, string] => [
         contextChipColorVariable(kind),
-        kind === "file-link" ? colors.fileLink : accent,
+        kind === "file-link" ? colors.fileLink : kind === "git-commit" ? colors.gitCommit : accent,
       ],
     ),
     [CONTEXT_CHIP_INVALID_VARIABLE, colors.errorForeground],
