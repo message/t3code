@@ -39,6 +39,7 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
+import { TimelineMinimapPositionControl } from "./TimelineMinimapPositionControl";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -361,6 +362,11 @@ export function AppearanceSettingsPanel() {
               </Select>
             </div>
           }
+        />
+        <SettingsRow
+          {...searchableSetting("timeline-minimap-position")}
+          description={gt`Choose which side of the chat shows the timeline minimap.`}
+          control={<TimelineMinimapPositionControl />}
         />
         <ThreadDetailsItemsRow />
         <SidebarRowLayoutRow />

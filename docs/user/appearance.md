@@ -16,6 +16,10 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.
 
+## Timeline minimap
+
+On web and desktop, use **Timeline minimap position** in **Settings → Appearance** or in the theme editor to move the chat's turn navigation between the left and right sides. The change applies immediately and is saved with the device's appearance settings.
+
 ## Math
 
 Turn on **Settings → Appearance → Render math** (per device) to render LaTeX in agent replies and Markdown previews on web, desktop, and mobile.

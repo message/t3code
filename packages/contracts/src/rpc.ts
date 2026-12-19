@@ -302,6 +302,13 @@ import {
   PullRequestUpdateInput,
 } from "./pullRequest.ts";
 import {
+  QuestionRoundError,
+  QuestionRoundListInput,
+  QuestionRoundListResult,
+  QuestionRoundSetAnswerInput,
+  QuestionRoundSetAnswerResult,
+} from "./questionRound.ts";
+import {
   RelayClientInstallFailedError,
   RelayClientInstallProgressEventSchema,
   RelayClientStatusSchema,
@@ -550,6 +557,8 @@ export const WS_METHODS = {
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
+  questionRoundsList: "questionRounds.list",
+  questionRoundsSetAnswer: "questionRounds.setAnswer",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -2717,6 +2726,18 @@ const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
   error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
 });
 
+const WsQuestionRoundsListRpc = Rpc.make(WS_METHODS.questionRoundsList, {
+  payload: QuestionRoundListInput,
+  success: QuestionRoundListResult,
+  error: Schema.Union([QuestionRoundError, EnvironmentAuthorizationError]),
+});
+
+const WsQuestionRoundsSetAnswerRpc = Rpc.make(WS_METHODS.questionRoundsSetAnswer, {
+  payload: QuestionRoundSetAnswerInput,
+  success: QuestionRoundSetAnswerResult,
+  error: Schema.Union([QuestionRoundError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2952,6 +2973,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsQuestionRoundsListRpc,
+  WsQuestionRoundsSetAnswerRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

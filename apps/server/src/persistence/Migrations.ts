@@ -487,6 +487,7 @@ const migrationEntries = [
     "PendingMergeBackTransferIndex",
     () => import("./Migrations/166_PendingMergeBackTransferIndex.ts"),
   ],
+  [167, "QuestionRoundAnswers", () => import("./Migrations/167_QuestionRoundAnswers.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

@@ -17,6 +17,8 @@ import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-e
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { parseQuestionRound } from "./chat/questionRound";
 import { QuestionRoundStrip } from "./chat/QuestionRoundParts";
+import { useQuestionRoundStore } from "./chat/questionRoundStore";
+import { questionRoundsList } from "../state/orchestration";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import {
@@ -2042,6 +2044,30 @@ export default function ChatView(props: ChatViewProps) {
   );
   const questionRound = questionRoundText === null ? null : parseQuestionRound(questionRoundText);
   const questionRoundMessageId = questionRound ? (questionRoundItem?.messageId ?? null) : null;
+  const readQuestionRounds = useAtomCommand(questionRoundsList, { reportFailure: false });
+  const hydrateQuestionRounds = useQuestionRoundStore((state) => state.hydrate);
+  const questionRoundEnvironmentId = routeThreadDetailRef?.environmentId ?? null;
+  const questionRoundThreadId = routeThreadDetailRef?.threadId ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads persisted question round answers from the server when opening or switching a thread
+  useEffect(() => {
+    if (questionRoundEnvironmentId === null || questionRoundThreadId === null) return;
+    let cancelled = false;
+    void readQuestionRounds({
+      environmentId: questionRoundEnvironmentId,
+      input: { threadId: questionRoundThreadId },
+    }).then((result) => {
+      if (cancelled || result._tag !== "Success") return;
+      hydrateQuestionRounds(result.value.answers);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hydrateQuestionRounds,
+    questionRoundEnvironmentId,
+    questionRoundThreadId,
+    readQuestionRounds,
+  ]);
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
   const {
@@ -2703,6 +2729,7 @@ export default function ChatView(props: ChatViewProps) {
     onComposerPageScrollKeyUpStable,
     onComposerPageScrollReleaseStable,
     scrollToEnd,
+    scrollToTimelineElement,
     onTimelineAnchorReadyStable,
     onTimelineAnchorSizeChangedStable,
     onTimelineFooterGrowStable,
@@ -4649,6 +4676,12 @@ export default function ChatView(props: ChatViewProps) {
                                     <QuestionRoundStrip
                                       messageId={questionRoundMessageId}
                                       questions={questionRound}
+                                      timestampFormat={timestampFormat}
+                                      onNavigate={(label) =>
+                                        scrollToTimelineElement(
+                                          `[data-question-step="${CSS.escape(`${questionRoundMessageId}:${label}`)}"]`,
+                                        )
+                                      }
                                     />
                                   ) : null
                                 }

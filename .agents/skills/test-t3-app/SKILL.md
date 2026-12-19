@@ -17,6 +17,9 @@ repository root and retain its terminal session. Use the worktree's ignored
 `.t3` state and read the actual ports and pairing URL from the dev-runner output.
 Never run against `~/.t3/userdata` or set `VITE_HTTP_URL` or `VITE_WS_URL`.
 
+For a fresh Replay-only instance, run `vp run dev --no-seed --auto-bootstrap-project-from-cwd`.
+Choose **Start** on the welcome screen to use the bootstrapped project without importing local agent history.
+
 Stop the `vp run dev` process you started in this worktree before starting
 `vp run dev:desktop`. Both start Vite for the same project, so the second runner
 fails even on a different port.
