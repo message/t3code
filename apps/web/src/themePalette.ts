@@ -37,6 +37,7 @@ import {
   isThemeLabel,
   parseThemeCollection,
   parseThemeFile as parseSharedThemeFile,
+  parseThemeSidebarHeaderArtwork,
   parseThemeSyntax,
   renameTheme as renameSharedTheme,
   THEME_FILE_VERSION,
@@ -56,6 +57,7 @@ import {
   type ThemeColorRole,
   type ThemeColors,
   type ThemeDefinition,
+  type ThemeSidebarHeaderArtwork,
   type ThemeSyntax,
   type ThemeVariants,
 } from "@t3tools/shared/themePalettes";
@@ -131,6 +133,7 @@ type CustomThemeLibrarySnapshot =
 let customThemeLibrarySnapshot: CustomThemeLibrarySnapshot | null = null;
 const themePreviewListeners = new Set<() => void>();
 let themePreviewAppearance: ThemeAppearance | null = null;
+let themePreviewSidebarHeaderArtwork: ThemeSidebarHeaderArtwork | undefined;
 
 const themeSyntaxListeners = new Set<() => void>();
 let appliedThemeSyntax: ThemeDefinition["syntax"];
@@ -162,14 +165,29 @@ export function getThemePreviewSidebarArtwork(): boolean | null {
   return themePreviewAppearance === null ? null : false;
 }
 
+export function getThemePreviewSidebarHeaderArtwork():
+  | ThemeSidebarHeaderArtwork
+  | null
+  | undefined {
+  return themePreviewAppearance === null ? null : themePreviewSidebarHeaderArtwork;
+}
+
 export function subscribeToThemePreview(listener: () => void): () => void {
   themePreviewListeners.add(listener);
   return () => themePreviewListeners.delete(listener);
 }
 
-function setThemePreviewAppearance(appearance: ThemeAppearance | null): void {
-  if (themePreviewAppearance === appearance) return;
+function setThemePreview(
+  appearance: ThemeAppearance | null,
+  sidebarHeaderArtwork?: ThemeSidebarHeaderArtwork,
+): void {
+  if (
+    themePreviewAppearance === appearance &&
+    themePreviewSidebarHeaderArtwork === sidebarHeaderArtwork
+  )
+    return;
   themePreviewAppearance = appearance;
+  themePreviewSidebarHeaderArtwork = sidebarHeaderArtwork;
   for (const listener of themePreviewListeners) listener();
 }
 
@@ -223,6 +241,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (value.variants !== undefined && variants === null) return null;
   const collection = parseThemeCollection(value.collection);
   const syntax = parseThemeSyntax(value.syntax);
+  const sidebarHeaderArtwork = parseThemeSidebarHeaderArtwork(value.sidebarHeaderArtwork);
 
   return {
     id: value.id,
@@ -232,6 +251,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
     ...(variants ? { variants } : {}),
     ...(syntax ? { syntax } : {}),
     ...(collection ? { collection } : {}),
+    ...(sidebarHeaderArtwork ? { sidebarHeaderArtwork } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(isThemeCss(value.css) && value.css.length > 0 ? { css: value.css } : {}),
   };
@@ -807,6 +827,9 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     colors: canonicalTheme.colors,
     ...(canonicalTheme.variants ? { variants: canonicalTheme.variants } : {}),
     ...(canonicalTheme.collection ? { collection: canonicalTheme.collection } : {}),
+    ...(canonicalTheme.sidebarHeaderArtwork
+      ? { sidebarHeaderArtwork: canonicalTheme.sidebarHeaderArtwork }
+      : {}),
     ...(canonicalTheme.managed ? { managed: true } : {}),
     ...(canonicalTheme.css ? { css: canonicalTheme.css } : {}),
     ...(canonicalTheme.syntax ? { syntax: canonicalTheme.syntax } : {}),
@@ -826,6 +849,7 @@ export function applyThemeColorPreview(
   appearance: ThemeAppearance,
   syntax: ThemeDefinition["syntax"],
   css?: string,
+  sidebarHeaderArtwork?: ThemeSidebarHeaderArtwork,
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -841,7 +865,7 @@ export function applyThemeColorPreview(
   // A draft has no published wallpaper, so the stored theme's must not show under it.
   applyThemeBackground(undefined);
   setAppliedThemeSyntax(syntax);
-  setThemePreviewAppearance(appearance);
+  setThemePreview(appearance, sidebarHeaderArtwork);
 }
 
 export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppearance): void {
@@ -850,7 +874,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   const root = document.documentElement;
   if (!root?.style) return;
 
-  setThemePreviewAppearance(null);
+  setThemePreview(null);
   const palette = getThemeDefinition(theme);
   setAppliedThemeSyntax(palette?.syntax);
   applyThemeCss(palette?.css);

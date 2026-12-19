@@ -23918,5 +23918,13 @@
       "i": 1,
       "c": "nova thread"
     }
-  ]
+  ],
+  "ef5c46f7749feec3": "O tema contém uma imagem inválida para o cabeçalho da barra lateral.",
+  "eac52ca9aed5dff7": "O tema ativo define a imagem do cabeçalho da barra lateral.",
+  "1c7fbf8bbff12cf9": "Usar a configuração de aparência",
+  "6ef171a2d28931da": "Imagem carregada",
+  "c9f9126ecf276b65": "Escolha uma imagem PNG, JPEG ou WebP de até 50 MB.",
+  "3f048e05994670b8": "Não foi possível carregar a imagem do cabeçalho da barra lateral. Tente outra imagem.",
+  "247268b9a94fcd32": "Carregar imagem",
+  "dd3925a905fcdafb": "Imagem do cabeçalho da barra lateral"
 }

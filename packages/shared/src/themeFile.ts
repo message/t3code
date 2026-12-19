@@ -17,9 +17,12 @@ import {
   type ThemeColors,
   type ThemeDefinition,
   type ThemeSyntax,
+  type ThemeSidebarHeaderArtwork,
 } from "./themePalettes.ts";
 
 export const THEME_FILE_VERSION = 1 as const;
+export const MAX_SIDEBAR_HEADER_IMAGE_BYTES = 96 * 1024;
+export const SIDEBAR_HEADER_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 const THEME_COLOR_ROLE_SET: ReadonlySet<string> = new Set(THEME_COLOR_ROLES);
 export type ThemeColorOverrides = Readonly<Partial<Record<ThemeColorRole, string>>>;
@@ -33,6 +36,7 @@ export type ThemeFile = Readonly<{
   colors: ThemeColorOverrides;
   variants?: ThemeVariantOverrides;
   collection?: ThemeCollection;
+  sidebarHeaderArtwork?: ThemeSidebarHeaderArtwork;
   managed?: boolean;
   css?: string;
   syntax?: ThemeDefinition["syntax"];
@@ -40,6 +44,28 @@ export type ThemeFile = Readonly<{
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseThemeSidebarHeaderArtwork(
+  value: unknown,
+): ThemeSidebarHeaderArtwork | undefined {
+  if (value === "none" || value === "dev" || value === "nightly") return value;
+  if (!isRecord(value) || typeof value.image !== "string") return undefined;
+  const comma = value.image.indexOf(",");
+  const header = value.image.slice(0, comma);
+  const data = value.image.slice(comma + 1);
+  if (
+    !SIDEBAR_HEADER_IMAGE_TYPES.some((type) => header === `data:${type};base64`) ||
+    !data ||
+    data.length % 4 !== 0 ||
+    data.length * 0.75 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0) >
+      MAX_SIDEBAR_HEADER_IMAGE_BYTES ||
+    !/^[a-zA-Z0-9+/]+={0,2}$/.test(data) ||
+    /\s/.test(data)
+  ) {
+    return undefined;
+  }
+  return { image: value.image };
 }
 
 export function isThemeAppearance(value: unknown): value is ThemeAppearance {
@@ -222,6 +248,10 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
   if (value.collection !== undefined && !collection) {
     throw localizedError(resolve, msg("Theme collections need a valid id and label."));
   }
+  const sidebarHeaderArtwork = parseThemeSidebarHeaderArtwork(value.sidebarHeaderArtwork);
+  if (value.sidebarHeaderArtwork !== undefined && sidebarHeaderArtwork === undefined) {
+    throw localizedError(resolve, msg("The theme has an invalid sidebar header image."));
+  }
 
   if (value.css !== undefined && !isThemeCss(value.css)) {
     throw localizedError(
@@ -269,6 +299,7 @@ export function parseThemeFile(value: unknown, resolve: M = mSource): ThemeDefin
     ...(Object.keys(variants).length > 0 ? { variants } : {}),
     ...(syntax ? { syntax } : {}),
     ...(collection ? { collection } : {}),
+    ...(sidebarHeaderArtwork ? { sidebarHeaderArtwork } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(value.css ? { css: value.css } : {}),
   };
@@ -287,6 +318,7 @@ export function renameTheme(
       appearance: theme.appearance,
       colors: theme.colors,
       ...(theme.variants ? { variants: theme.variants } : {}),
+      ...(theme.sidebarHeaderArtwork ? { sidebarHeaderArtwork: theme.sidebarHeaderArtwork } : {}),
       ...(theme.managed ? { managed: true } : {}),
       ...(theme.css ? { css: theme.css } : {}),
       ...(theme.syntax ? { syntax: theme.syntax } : {}),

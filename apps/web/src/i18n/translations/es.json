@@ -23909,5 +23909,13 @@
       "i": 1,
       "c": "nuevo hilo"
     }
-  ]
+  ],
+  "ef5c46f7749feec3": "El tema contiene una imagen no válida para el encabezado de la barra lateral.",
+  "eac52ca9aed5dff7": "El tema activo define la imagen del encabezado de la barra lateral.",
+  "1c7fbf8bbff12cf9": "Usar el ajuste de apariencia",
+  "6ef171a2d28931da": "Imagen subida",
+  "c9f9126ecf276b65": "Elige una imagen PNG, JPEG o WebP de hasta 50 MB.",
+  "3f048e05994670b8": "No se pudo cargar la imagen del encabezado de la barra lateral. Prueba con otra.",
+  "247268b9a94fcd32": "Subir imagen",
+  "dd3925a905fcdafb": "Imagen del encabezado de la barra lateral"
 }

@@ -23603,5 +23603,13 @@
       "i": 1,
       "c": "new thread"
     }
-  ]
+  ],
+  "ef5c46f7749feec3": "The theme has an invalid sidebar header image.",
+  "eac52ca9aed5dff7": "The active theme overrides the sidebar header image.",
+  "1c7fbf8bbff12cf9": "Use appearance setting",
+  "6ef171a2d28931da": "Uploaded image",
+  "c9f9126ecf276b65": "Choose a PNG, JPEG, or WebP image up to 50 MB.",
+  "3f048e05994670b8": "Could not load the sidebar header image. Try another image.",
+  "247268b9a94fcd32": "Upload image",
+  "dd3925a905fcdafb": "Sidebar header image"
 }

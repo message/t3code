@@ -1,5 +1,11 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { foldSearchText } from "@t3tools/shared/path";
+import {
+  MAX_SIDEBAR_HEADER_IMAGE_BYTES,
+  SIDEBAR_HEADER_IMAGE_TYPES,
+} from "@t3tools/shared/themeFile";
+import type { ThemeSidebarHeaderArtwork } from "@t3tools/shared/themePalettes";
 import {
   MousePointer2Icon,
   PaintbrushIcon,
@@ -8,6 +14,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
+  UploadIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -34,9 +41,16 @@ import {
 import { Schema } from "effect";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useViewportSize } from "../../hooks/useViewportSize";
+import {
+  compressImageToByteLimit,
+  MAX_COMPRESSIBLE_SOURCE_BYTES,
+  readFileAsDataUrl,
+} from "../../lib/imageCompression";
 import { cn } from "../../lib/utils";
+import { SidebarStageBackdrop } from "../SidebarStageBackdrop";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -58,6 +72,13 @@ import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-
 import type { MessageResolver } from "../../i18n/messages";
 
 const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
+const SIDEBAR_HEADER_ARTWORK_LABELS = {
+  default: msg("Use appearance setting"),
+  none: msg("None"),
+  dev: msg("Dev artwork"),
+  nightly: msg("Nightly artwork"),
+  custom: msg("Uploaded image"),
+};
 
 type ThemeEditorColorFamily = Readonly<{
   id: string;
@@ -439,6 +460,9 @@ export function ThemeEditorPanel({
   const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] = useState(false);
   const [css, setCss] = useState("");
   const [cssOpen, setCssOpen] = useState(false);
+  const [sidebarHeaderArtwork, setSidebarHeaderArtwork] =
+    useState<ThemeSidebarHeaderArtwork | null>();
+  const [isReadingHeaderImage, setIsReadingHeaderImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
@@ -455,6 +479,7 @@ export function ThemeEditorPanel({
   const [position, setPosition] = useState<{ x: number; y: number; width: number } | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const headerImageInputRef = useRef<HTMLInputElement>(null);
   const colorEditSnapshotRef = useRef<{
     colorsByAppearance: ThemeEditorColorsByAppearance;
     simpleColorsDirtyByAppearance: Record<ThemeAppearance, boolean>;
@@ -497,6 +522,7 @@ export function ThemeEditorPanel({
       setColorsByAppearance(nextColors);
       setCss(sourceTheme?.css ?? "");
       setCssOpen(Boolean(sourceTheme?.css));
+      setSidebarHeaderArtwork(sourceTheme?.sidebarHeaderArtwork);
       setSelectedRole(null);
       setUsageCount(null);
       setIsInspecting(false);
@@ -518,6 +544,12 @@ export function ThemeEditorPanel({
   const takenAppearances = mergeTarget ? getThemeModes(mergeTarget) : [];
   // A merge keeps the target's CSS when this draft has none.
   const cssForSave = css.trim() ? css : (mergeTarget?.css ?? "");
+  const artworkForSave =
+    sidebarHeaderArtwork === undefined
+      ? mergeTarget?.sidebarHeaderArtwork
+      : (sidebarHeaderArtwork ?? undefined);
+  const artworkChoice =
+    typeof artworkForSave === "object" ? "custom" : (artworkForSave ?? "default");
   const editableAppearances = editingTheme ? getThemeModes(editingTheme) : null;
 
   const appearanceLockReason = (appearance: ThemeAppearance): string | null => {
@@ -560,8 +592,9 @@ export function ThemeEditorPanel({
       activeAppearance,
       previewSyntax,
       cssForSave,
+      artworkForSave,
     );
-  }, [activeAppearance, colorsByAppearance, cssForSave, open, previewSyntax]);
+  }, [activeAppearance, artworkForSave, colorsByAppearance, cssForSave, open, previewSyntax]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the document theme when the editor closes or unmounts
   useEffect(() => {
@@ -877,6 +910,7 @@ export function ThemeEditorPanel({
   };
 
   const handleSubmit = () => {
+    if (isReadingHeaderImage) return;
     if (!name.trim()) {
       setError(gt`Name your theme first.`);
       return;
@@ -890,6 +924,7 @@ export function ThemeEditorPanel({
     }
 
     try {
+      const artworkFields = artworkForSave ? { sidebarHeaderArtwork: artworkForSave } : {};
       const colorsForSave = !isAdvanced
         ? {
             light:
@@ -935,6 +970,7 @@ export function ThemeEditorPanel({
               },
               ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...artworkFields,
               syntax: {
                 ...mergeTarget.syntax,
                 ...Object.fromEntries(
@@ -964,6 +1000,7 @@ export function ThemeEditorPanel({
                 : {}),
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...artworkFields,
               syntax: editingTheme.syntax,
             },
             messages,
@@ -992,6 +1029,7 @@ export function ThemeEditorPanel({
               },
               ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...artworkFields,
               syntax: { ...mergeTarget.syntax, ...seedSyntax },
             },
             messages,
@@ -1008,6 +1046,7 @@ export function ThemeEditorPanel({
               colors: colorsForSave[activeAppearance],
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
+              ...artworkFields,
               syntax: seedSyntax,
             },
             messages,
@@ -1062,6 +1101,85 @@ export function ThemeEditorPanel({
         value={name}
       />
     </label>
+  );
+
+  const uploadHeaderImage = async (file: File) => {
+    if (
+      !SIDEBAR_HEADER_IMAGE_TYPES.some((type) => type === file.type) ||
+      file.size > MAX_COMPRESSIBLE_SOURCE_BYTES
+    ) {
+      setError(gt`Choose a PNG, JPEG, or WebP image up to 50 MB.`);
+      return;
+    }
+
+    setError(null);
+    setIsReadingHeaderImage(true);
+    const result = await settlePromise(async () => {
+      const prepared = await compressImageToByteLimit(file, MAX_SIDEBAR_HEADER_IMAGE_BYTES);
+      return prepared.ok ? readFileAsDataUrl(prepared.file) : null;
+    });
+    setIsReadingHeaderImage(false);
+    if (result._tag === "Failure" || result.value === null) {
+      setError(gt`Could not load the sidebar header image. Try another image.`);
+      return;
+    }
+    setSidebarHeaderArtwork({ image: result.value });
+  };
+
+  const renderSidebarHeaderArtwork = () => (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium">{gt`Sidebar header image`}</span>
+        <Button
+          disabled={isReadingHeaderImage}
+          size="xs"
+          variant="outline"
+          onClick={() => headerImageInputRef.current?.click()}
+        >
+          <UploadIcon />
+          {isReadingHeaderImage ? gt`Loading image…` : gt`Upload image`}
+        </Button>
+        <input
+          ref={headerImageInputRef}
+          type="file"
+          accept={SIDEBAR_HEADER_IMAGE_TYPES.join(",")}
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void uploadHeaderImage(file);
+          }}
+        />
+      </div>
+      <Select
+        disabled={isReadingHeaderImage}
+        value={artworkChoice}
+        onValueChange={(value) => {
+          if (value === "default" || value === "none" || value === "dev" || value === "nightly") {
+            setSidebarHeaderArtwork(value === "default" ? null : value);
+            setError(null);
+          }
+        }}
+      >
+        <SelectTrigger aria-label={gt`Sidebar header image`} size="sm">
+          <SelectValue>{messages(SIDEBAR_HEADER_ARTWORK_LABELS[artworkChoice])}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>
+          {Object.entries(SIDEBAR_HEADER_ARTWORK_LABELS).map(([value, label]) =>
+            value !== "custom" || artworkChoice === "custom" ? (
+              <SelectItem key={value} value={value}>
+                {messages(label)}
+              </SelectItem>
+            ) : null,
+          )}
+        </SelectPopup>
+      </Select>
+      {artworkForSave && artworkForSave !== "none" ? (
+        <div className="relative h-20 overflow-hidden rounded-md border border-border bg-sidebar">
+          <SidebarStageBackdrop artwork={artworkForSave} />
+        </div>
+      ) : null}
+    </div>
   );
 
   const renderAppearanceButton = (appearance: ThemeAppearance) => {
@@ -1439,6 +1557,7 @@ export function ThemeEditorPanel({
               </p>
             ) : null}
             {renderAppearanceButtons()}
+            {renderSidebarHeaderArtwork()}
             <div className="space-y-3">
               {renderColorsHeader()}
               {renderColorFields()}
@@ -1470,7 +1589,11 @@ export function ThemeEditorPanel({
             <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
               <T>Cancel</T>
             </Button>
-            <Button disabled={!name.trim()} size="sm" onClick={handleSubmit}>
+            <Button
+              disabled={!name.trim() || isReadingHeaderImage}
+              size="sm"
+              onClick={handleSubmit}
+            >
               {isEditing ? (
                 mergeTarget ? (
                   gt`Merge into “${{ label: mergeTarget.label }}”`

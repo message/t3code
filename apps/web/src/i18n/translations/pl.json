@@ -25604,5 +25604,13 @@
       "i": 1,
       "c": "nowy wątek"
     }
-  ]
+  ],
+  "ef5c46f7749feec3": "Motyw zawiera nieprawidłowy obraz nagłówka paska bocznego.",
+  "eac52ca9aed5dff7": "Aktywny motyw określa obraz nagłówka paska bocznego.",
+  "1c7fbf8bbff12cf9": "Użyj ustawienia wyglądu",
+  "6ef171a2d28931da": "Przesłany obraz",
+  "c9f9126ecf276b65": "Wybierz obraz PNG, JPEG lub WebP o rozmiarze do 50 MB.",
+  "3f048e05994670b8": "Nie udało się wczytać obrazu nagłówka paska bocznego. Wybierz inny obraz.",
+  "247268b9a94fcd32": "Prześlij obraz",
+  "dd3925a905fcdafb": "Obraz nagłówka paska bocznego"
 }

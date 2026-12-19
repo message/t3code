@@ -36,6 +36,8 @@ Sidebars, the right panel, and the terminal drawer open immediately by default. 
 
 On web and desktop, choose **Create theme** in **Settings → Appearance** to edit a palette, import a T3 Code or VS Code theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax colors.
 
+Use **Sidebar header image** in the theme editor to choose Dev or Nightly artwork, upload a PNG, JPEG, or WebP, or hide the image. Select **Use appearance setting** to follow **Environment identification** again. The theme’s selection travels with its JSON export, including uploaded images. To customize a built-in or environment theme, duplicate it first.
+
 In the advanced palette, **Selection background** and **Selected text color** control how selected text looks. The background defaults to a translucent accent and the text defaults to the theme's text color. In theme JSON, use `colors.selectionBackground` and `colors.selectionForeground`.
 
 **Horizontal rule** controls Markdown `---` dividers in chat and the composer (defaulting to a translucent text color). In theme JSON, use `colors.horizontalRule`.
