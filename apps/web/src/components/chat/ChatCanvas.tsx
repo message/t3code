@@ -209,7 +209,9 @@ export function ChatCanvas({
   // A floating preview over the lower half of the chat covers the timeline's last rows.
   const previewEndInset =
     !frame || frame.y + frame.height / 2 < height / 2 ? null : Math.ceil(height - frame.y);
-  const timelineContext = { previewEndInset, registerTimeline };
+  const inlineDetails = detailsCardInlineOpen ? model.detailsCardPlacement : null;
+  const inlineDetailsRightInset = inlineDetails ? inlineDetails.width + inlineDetails.right : 0;
+  const timelineContext = { previewEndInset, inlineDetailsRightInset, registerTimeline };
   const htmlPreviewLane =
     layout.htmlPreview.width > layout.chat.width
       ? {
