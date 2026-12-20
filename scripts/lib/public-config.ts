@@ -169,3 +169,59 @@ function firstNonEmpty(sources: readonly Environment[], ...names: readonly strin
 function readEnvFile(path: string): Record<string, string | undefined> {
   return NodeFS.existsSync(path) ? NodeUtil.parseEnv(NodeFS.readFileSync(path, "utf8")) : {};
 }
+
+function readRegularEnvFile(path: string): Record<string, string | undefined> | undefined {
+  const stat = NodeFS.lstatSync(path, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return undefined;
+  return NodeUtil.parseEnv(NodeFS.readFileSync(path, "utf8"));
+}
+
+// Reads only T3CODE_DEV_AUTH_TOKEN without following symlinks in the worktree or main checkout.
+export function resolveWorktreeDevAuthToken(worktreePath: string = REPO_ROOT): string | undefined {
+  for (const name of [".env.local", ".env"] as const) {
+    const localEnv = readRegularEnvFile(NodePath.join(worktreePath, name));
+    if (localEnv && Object.hasOwn(localEnv, "T3CODE_DEV_AUTH_TOKEN")) {
+      return localEnv.T3CODE_DEV_AUTH_TOKEN;
+    }
+  }
+  return readMainCheckoutDevAuthToken(worktreePath);
+}
+
+function readMainCheckoutDevAuthToken(worktreePath: string): string | undefined {
+  const gitFilePath = NodePath.join(worktreePath, ".git");
+  const gitFileStat = NodeFS.lstatSync(gitFilePath, { throwIfNoEntry: false });
+  if (!gitFileStat?.isFile()) return undefined;
+  const gitdirLine = NodeFS.readFileSync(gitFilePath, "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.startsWith("gitdir:"));
+  const rawGitDir = gitdirLine?.slice("gitdir:".length).trim();
+  if (!rawGitDir) return undefined;
+  const gitDir = NodePath.resolve(worktreePath, rawGitDir);
+  if (!NodeFS.lstatSync(gitDir, { throwIfNoEntry: false })?.isDirectory()) return undefined;
+  const segments = NodePath.normalize(gitDir.replaceAll("\\", "/"))
+    .split(/[/\\]/)
+    .filter((segment) => segment.length > 0);
+  if (segments.length < 3 || segments.at(-2) !== "worktrees") return undefined;
+
+  const commonDirPath = NodePath.join(gitDir, "commondir");
+  const commonDirStat = NodeFS.lstatSync(commonDirPath, { throwIfNoEntry: false });
+  if (!commonDirStat?.isFile()) return undefined;
+  const rawCommonDir = NodeFS.readFileSync(commonDirPath, "utf8").trim();
+  if (!rawCommonDir) return undefined;
+  const commonGitDir = NodePath.resolve(gitDir, rawCommonDir);
+  if (
+    NodePath.basename(commonGitDir) !== ".git" ||
+    !NodeFS.lstatSync(commonGitDir, { throwIfNoEntry: false })?.isDirectory()
+  ) {
+    return undefined;
+  }
+
+  const mainCheckoutDir = NodePath.dirname(commonGitDir);
+  if (!NodeFS.lstatSync(mainCheckoutDir, { throwIfNoEntry: false })?.isDirectory()) {
+    return undefined;
+  }
+  const mainEnv = readRegularEnvFile(NodePath.join(mainCheckoutDir, ".env"));
+  const token = mainEnv?.T3CODE_DEV_AUTH_TOKEN?.trim();
+  return token && token.length > 0 ? token : undefined;
+}

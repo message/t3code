@@ -78,7 +78,9 @@ const sendUnspecifiedToLocalhost = (
   callback({ redirectURL: url.toString() });
 };
 
-type SocksRequest = { readonly port: number } | { readonly refusal: number };
+type SocksRequest =
+  | { readonly port: number; readonly host?: "127.0.0.1" | "::1" }
+  | { readonly refusal: number };
 
 /** Undefined until the whole request has arrived. */
 const parseConnect = (data: Buffer): SocksRequest | undefined => {
@@ -90,13 +92,25 @@ const parseConnect = (data: Buffer): SocksRequest | undefined => {
   if (data.length < 4 + hostLength + 2) return undefined;
   if (data[0] !== 5 || data[1] !== 1) return { refusal: REPLY_COMMAND_NOT_SUPPORTED };
   const host = data.subarray(4, 4 + hostLength);
-  const loopback =
-    addressType === 1
-      ? NetAddress.isLoopback(NetAddress.ipv4FromBytesUnsafe(host))
-      : addressType === 4
-        ? NetAddress.isLoopback(NetAddress.ipv6FromBytesUnsafe(host))
-        : isLoopbackName(host.subarray(1).toString("latin1").toLowerCase());
-  return loopback ? { port: data.readUInt16BE(4 + hostLength) } : { refusal: REPLY_NOT_ALLOWED };
+  if (addressType === 1) {
+    return NetAddress.isLoopback(NetAddress.ipv4FromBytesUnsafe(host))
+      ? { port: data.readUInt16BE(4 + hostLength), host: "127.0.0.1" }
+      : { refusal: REPLY_NOT_ALLOWED };
+  }
+  if (addressType === 4) {
+    return NetAddress.isLoopback(NetAddress.ipv6FromBytesUnsafe(host))
+      ? { port: data.readUInt16BE(4 + hostLength), host: "::1" }
+      : { refusal: REPLY_NOT_ALLOWED };
+  }
+  const rawName = host.subarray(1).toString("latin1").toLowerCase();
+  const name = rawName === "[::1]" ? "::1" : rawName;
+  if (!isLoopbackName(name)) return { refusal: REPLY_NOT_ALLOWED };
+  // Chromium sends numeric IP literals as ATYP=3 domain names in SOCKS5 CONNECT.
+  const numericHost = name === "127.0.0.1" ? "127.0.0.1" : name === "::1" ? "::1" : undefined;
+  return {
+    port: data.readUInt16BE(4 + hostLength),
+    ...(numericHost === undefined ? {} : { host: numericHost }),
+  };
 };
 
 /** Answers the greeting and reads the CONNECT; undefined when the client offers no usable auth. */
@@ -147,6 +161,7 @@ const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
   tunnelUrl: string,
   port: number,
   onPortRefused?: () => void,
+  host?: "127.0.0.1" | "::1",
 ) {
   if (isTunnelEndpoint(tunnelUrl, port)) {
     const endpoint = yield* NodeSocket.makeNet({
@@ -157,6 +172,7 @@ const dialDestination = Effect.fn("LoopbackTunnel.dialDestination")(function* (
   }
   const url = new URL(tunnelUrl);
   url.searchParams.set("port", String(port));
+  if (host !== undefined) url.searchParams.set("host", host);
   const tunnel = yield* Effect.acquireRelease(
     Effect.sync(() => {
       // Closing before the handshake finishes emits an error after Socket's listeners are gone.
@@ -441,7 +457,12 @@ const make = Effect.gen(function* () {
         if ("refusal" in request) return yield* writer.write(socksReply(request.refusal));
         const tunnelUrl = yield* requestAccess(environmentId);
         if (tunnelUrl === null) return yield* writer.write(socksReply(REPLY_FAILURE));
-        const destination = yield* dialDestination(tunnelUrl, request.port).pipe(Effect.option);
+        const destination = yield* dialDestination(
+          tunnelUrl,
+          request.port,
+          undefined,
+          request.host,
+        ).pipe(Effect.option);
         if (Option.isNone(destination)) return yield* writer.write(socksReply(REPLY_FAILURE));
         yield* writer.write(socksReply(REPLY_SUCCEEDED));
         return yield* Effect.raceFirst(

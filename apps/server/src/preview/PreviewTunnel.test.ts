@@ -267,3 +267,27 @@ it.effect("closes an open tunnel when the setting turns it off", () =>
     yield* Effect.promise(() => Promise.all([clientClosed, upstreamClosed.promise]));
   }),
 );
+
+it.effect("pins numeric host requests to that loopback family and rejects other hosts", () =>
+  Effect.gen(function* () {
+    let dialled = 0;
+    const ipv4Only = yield* listen((socket) => {
+      dialled++;
+      socket.destroy();
+    });
+    const tunnel = yield* serveTunnel();
+    const { ticket } = yield* tunnel.ticketFor();
+
+    const wrongFamily = yield* openTunnel(
+      `${tunnel.origin}/api/preview/tunnel?port=${ipv4Only.port}&host=::1&wsTicket=${ticket}`,
+    );
+    expect(yield* refusal(wrongFamily)).toEqual({ status: 404, portRefused: true });
+    expect(dialled).toBe(0);
+
+    const invalidHost = yield* openTunnel(
+      `${tunnel.origin}/api/preview/tunnel?port=${ipv4Only.port}&host=example.com&wsTicket=${ticket}`,
+    );
+    expect((yield* refusal(invalidHost)).status).toBe(400);
+    expect(dialled).toBe(0);
+  }),
+);

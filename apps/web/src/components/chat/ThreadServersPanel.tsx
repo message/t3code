@@ -49,7 +49,7 @@ import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
 
 const SERVER_PAGE_COUNT = 4;
 
-const serverKey = (server: DiscoveredLocalServer) => `${server.pid}:${server.port}`;
+const serverKey = (server: DiscoveredLocalServer) => `${server.pid}:${server.host}:${server.port}`;
 
 interface ThreadServersPanelProps {
   readonly environmentId: EnvironmentId;
@@ -218,7 +218,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                     )}
                   >
                     <span className="truncate text-sm font-medium leading-4 text-foreground/85">
-                      localhost:{server.port}
+                      {server.host}:{server.port}
                     </span>
                     <span className="truncate text-2xs font-normal leading-4 text-muted-foreground">
                       {[

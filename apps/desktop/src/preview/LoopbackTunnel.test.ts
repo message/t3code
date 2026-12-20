@@ -181,7 +181,12 @@ const tcpTablesWithMovedAddress = (column: 1 | 2) =>
   ).pipe(Layer.provide(NodeFileSystem.layer));
 
 /** Greets the SOCKS listener and sends a CONNECT for `host:port`; resolves with the reply. */
-const socksConnect = (proxyPort: number, host: string, port: number) =>
+const socksConnect = (
+  proxyPort: number,
+  host: string,
+  port: number,
+  options?: { readonly forceDomain?: boolean },
+) =>
   Effect.acquireRelease(
     Effect.promise(
       () =>
@@ -200,13 +205,13 @@ const socksConnect = (proxyPort: number, host: string, port: number) =>
               received = received.subarray(2);
               const destination = Buffer.alloc(2);
               destination.writeUInt16BE(port);
-              socket.write(
-                Buffer.concat([
-                  Uint8Array.of(5, 1, 0, 3, host.length),
-                  Buffer.from(host, "latin1"),
-                  destination,
-                ]),
-              );
+              const address =
+                !options?.forceDomain && host === "127.0.0.1"
+                  ? Uint8Array.of(1, 127, 0, 0, 1)
+                  : !options?.forceDomain && host === "::1"
+                    ? Uint8Array.of(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+                    : Buffer.concat([Uint8Array.of(3, host.length), Buffer.from(host, "latin1")]);
+              socket.write(Buffer.concat([Uint8Array.of(5, 1, 0), address, destination]));
             }
             if (greeted && received.length >= 10) {
               socket.off("data", onData);
@@ -220,16 +225,25 @@ const socksConnect = (proxyPort: number, host: string, port: number) =>
     ({ socket }) => Effect.sync(() => socket.destroy()),
   );
 
-it.effect.each(["localhost"])(
-  "carries a loopback CONNECT for %s over the tunnel WebSocket, not to local listeners",
-  (host) =>
+it.effect.each([
+  { host: "localhost", forceDomain: true, expectedHost: "" },
+  { host: "127.0.0.1", forceDomain: false, expectedHost: "&host=127.0.0.1" },
+  { host: "::1", forceDomain: false, expectedHost: "&host=%3A%3A1" },
+  { host: "127.0.0.1", forceDomain: true, expectedHost: "&host=127.0.0.1" },
+  { host: "::1", forceDomain: true, expectedHost: "&host=%3A%3A1" },
+  { host: "[::1]", forceDomain: true, expectedHost: "&host=%3A%3A1" },
+])(
+  "carries a loopback CONNECT for $host (domain=$forceDomain) over the tunnel WebSocket, not to local listeners",
+  ({ host, forceDomain, expectedHost }) =>
     Effect.gen(function* () {
       const decoy = yield* listenDecoy;
       const endpoint = yield* listenEndpoint;
       const proxyPort = yield* routeThroughTunnel(
         `ws://127.0.0.1:${addressPort(endpoint.server)}/api/preview/tunnel?wsTicket=t`,
       );
-      const { socket, reply } = yield* socksConnect(proxyPort, host, addressPort(decoy.server));
+      const { socket, reply } = yield* socksConnect(proxyPort, host, addressPort(decoy.server), {
+        forceDomain,
+      });
       expect(reply[1]).toBe(0);
       const echoed = yield* Effect.promise(
         () =>
@@ -240,7 +254,7 @@ it.effect.each(["localhost"])(
       );
       expect(echoed).toEqual([0xee, 1, 2, 3]);
       expect(endpoint.requests).toEqual([
-        `/api/preview/tunnel?wsTicket=t&port=${addressPort(decoy.server)}`,
+        `/api/preview/tunnel?wsTicket=t&port=${addressPort(decoy.server)}${expectedHost}`,
       ]);
       expect(decoy.connections()).toBe(0);
     }),

@@ -41,8 +41,9 @@ vi.mock(import("../../portDiscoveryState"), async (importOriginal) => ({
       (_, index) =>
         ({
           pid: index,
+          host: "127.0.0.1",
           port: 3000 + index,
-          url: `http://localhost:${3000 + index}`,
+          url: `http://127.0.0.1:${3000 + index}`,
           terminal: null,
           processName: "node",
         }) as DiscoveredLocalServer,
@@ -62,7 +63,7 @@ const panel = (threadId: string) => (
 it("opens a remote server in the system browser through the forward a modified click starts", async () => {
   shell.openExternal.mockClear();
   await using _screen = await render(panel("a"));
-  await page.getByText("localhost:3000", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
+  await page.getByText("127.0.0.1:3000", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
   await vi.waitFor(() =>
     expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:45000/"),
   );
