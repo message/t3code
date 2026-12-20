@@ -10,7 +10,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { searchThreadList } from "./threadList.ts";
+import { searchThreadList, sortThreadSearchResults } from "./threadList.ts";
 
 import {
   createThreadSearchResultsAtomFamily,
@@ -194,6 +194,56 @@ describe("searchThreadList", () => {
     });
     expect(result.titleMatches.map((thread) => thread.id)).toEqual(["thread-1"]);
     expect(result.contentMatches.map((thread) => thread.id)).toEqual(["thread-4", "thread-2"]);
+  });
+
+  it("sorts search results by updated_at, created_at, and oldest with ties preserved and invalid dates last", () => {
+    const dated = [
+      {
+        ...searchThread("thread-a", "Work A", "2026-10-10T00:00:00.000Z"),
+        createdAt: "2026-03-01T00:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-10-25T00:00:00.000Z",
+      },
+      {
+        ...searchThread("thread-b", "Work B", "2026-10-22T00:00:00.000Z"),
+        createdAt: "2026-01-01T00:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-10-01T00:00:00.000Z",
+      },
+      {
+        ...searchThread("thread-c", "Work C", "2026-10-10T00:00:00.000Z"),
+        createdAt: "2026-02-01T00:00:00.000Z",
+        latestUserAuthoredMessageAt: "2026-10-20T00:00:00.000Z",
+      },
+      {
+        ...searchThread("thread-invalid", "Work Invalid", "not-a-date"),
+        createdAt: "not-a-date",
+        latestUserAuthoredMessageAt: null,
+      },
+    ];
+
+    expect(sortThreadSearchResults(dated, "updated_at").map((thread) => thread.id)).toEqual([
+      "thread-b",
+      "thread-a",
+      "thread-c",
+      "thread-invalid",
+    ]);
+    expect(sortThreadSearchResults(dated, "created_at").map((thread) => thread.id)).toEqual([
+      "thread-a",
+      "thread-c",
+      "thread-b",
+      "thread-invalid",
+    ]);
+    expect(sortThreadSearchResults(dated, "oldest").map((thread) => thread.id)).toEqual([
+      "thread-b",
+      "thread-c",
+      "thread-a",
+      "thread-invalid",
+    ]);
+
+    const limitedOldest = searchThreadList(dated, "work", new Set(), now, {
+      sortOrder: "oldest",
+      titleLimit: 1,
+    });
+    expect(limitedOldest.titleMatches.map((thread) => thread.id)).toEqual(["thread-b"]);
   });
 });
 

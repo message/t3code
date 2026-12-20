@@ -19,9 +19,11 @@ import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
 import {
+  getThreadSortTimestamp,
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
+  toSortableTimestamp,
   type SettledThreadTimestampInput,
 } from "./threadSort.ts";
 
@@ -408,10 +410,68 @@ export function deriveThreadListShelves<
   };
 }
 
+export const THREAD_SEARCH_SORT_ORDERS = [
+  "relevance",
+  "updated_at",
+  "created_at",
+  "oldest",
+] as const;
+export type ThreadSearchSortOrder = (typeof THREAD_SEARCH_SORT_ORDERS)[number];
+
+export function isThreadSearchSortOrder(value: unknown): value is ThreadSearchSortOrder {
+  return (
+    typeof value === "string" &&
+    (THREAD_SEARCH_SORT_ORDERS as ReadonlyArray<string>).includes(value)
+  );
+}
+
+function threadSearchSortTimestamp(
+  thread: ThreadSearchShell,
+  sortOrder: Exclude<ThreadSearchSortOrder, "relevance">,
+): number {
+  if (sortOrder === "updated_at") {
+    return (
+      toSortableTimestamp(thread.updatedAt) ??
+      toSortableTimestamp(thread.createdAt) ??
+      Number.NEGATIVE_INFINITY
+    );
+  }
+  return getThreadSortTimestamp(thread, "created_at");
+}
+
+/**
+ * Reorders thread search results by the chosen sort order, keeping missing
+ * timestamps last and preserving the input (ranked) order on ties.
+ */
+export function sortThreadSearchResults<T extends ThreadSearchShell>(
+  results: readonly T[],
+  sortOrder: ThreadSearchSortOrder,
+): T[] {
+  if (sortOrder === "relevance" || results.length < 2) return [...results];
+  const direction = sortOrder === "oldest" ? 1 : -1;
+  return results
+    .map((thread, index) => ({
+      thread,
+      index,
+      timestamp: threadSearchSortTimestamp(thread, sortOrder),
+    }))
+    .sort((left, right) => {
+      const leftFinite = Number.isFinite(left.timestamp);
+      const rightFinite = Number.isFinite(right.timestamp);
+      if (leftFinite !== rightFinite) return leftFinite ? -1 : 1;
+      if (leftFinite && left.timestamp !== right.timestamp) {
+        return (left.timestamp - right.timestamp) * direction;
+      }
+      return left.index - right.index;
+    })
+    .map(({ thread }) => thread);
+}
+
 export interface ThreadListSearchOptions<T> {
   readonly projectTitleOf?: (thread: T) => string | null | undefined;
   readonly environmentLabelOf?: (thread: T) => string | null | undefined;
   readonly titleLimit?: number;
+  readonly sortOrder?: ThreadSearchSortOrder;
 }
 
 /**
@@ -434,6 +494,7 @@ export function searchThreadList<
 ): { readonly titleMatches: T[]; readonly contentMatches: T[] } {
   const normalizedQuery = foldSearchQuery(query);
   if (normalizedQuery.length === 0) return { titleMatches: [], contentMatches: [] };
+  const sortOrder = searchOptions?.sortOrder ?? "relevance";
   const rankedTitles = rankSearchItems(threads, (thread, options) =>
     scoreThreadSearch(
       normalizedQuery,
@@ -449,11 +510,14 @@ export function searchThreadList<
       },
     ),
   ).map(({ item }) => item);
-  // Apply any title cap before excluding title matches from contentMatches so overflow message hits stay reachable.
+  const orderedTitles =
+    sortOrder === "relevance" ? rankedTitles : sortThreadSearchResults(rankedTitles, sortOrder);
+  // Sort before capping so non-relevance orders keep the true first/last matches, and cap before
+  // excluding title matches from contentMatches so overflow message hits stay reachable.
   const titleMatches =
     searchOptions?.titleLimit === undefined
-      ? rankedTitles
-      : rankedTitles.slice(0, searchOptions.titleLimit);
+      ? orderedTitles
+      : orderedTitles.slice(0, searchOptions.titleLimit);
   const listed = new Set(titleMatches);
   // In the order the server ranked their messages, as the palette lists them.
   const threadByKey = new Map(
@@ -462,10 +526,14 @@ export function searchThreadList<
       thread,
     ]),
   );
-  const contentMatches = [...contentMatchKeys].flatMap((key) => {
+  const rankedContentMatches = [...contentMatchKeys].flatMap((key) => {
     const thread = threadByKey.get(key);
     return thread && !listed.has(thread) ? [thread] : [];
   });
+  const contentMatches =
+    sortOrder === "relevance"
+      ? rankedContentMatches
+      : sortThreadSearchResults(rankedContentMatches, sortOrder);
   return { titleMatches, contentMatches };
 }
 

@@ -1,6 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
@@ -11,6 +12,7 @@ import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import * as primaryAuth from "~/environments/primary/auth";
 import { getRouter } from "~/router";
 import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
+import { useUiStateStore } from "~/uiStateStore";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
@@ -31,8 +33,14 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-const first = threadWithHistory("search-first", 1);
-const second = threadWithHistory("search-second", 1);
+const first = {
+  ...threadWithHistory("search-first", 1),
+  createdAt: DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"),
+};
+const second = {
+  ...threadWithHistory("search-second", 1),
+  createdAt: DateTime.makeUnsafe("2026-02-01T00:00:00.000Z"),
+};
 const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
@@ -41,6 +49,7 @@ async function openSearchApp(history: ReadonlyArray<string> = []) {
   await using stack = new AsyncDisposableStack();
   const searchHistory = useSearchQueryHistoryStore.getState();
   searchHistory.clear();
+  useUiStateStore.getState().setSidebarSearchSortOrder("relevance");
   for (const query of history) searchHistory.remember(query);
   stack.use(installFakeEnvironment([first, second]));
   __setClientSettingsForTests({
@@ -171,4 +180,39 @@ it("widens the header icon buttons' touch targets without covering each other", 
   expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
+});
+
+it("lets users change the sidebar search result sort order", async () => {
+  const { app, search, results } = await openSearchApp();
+  await using _app = app;
+  await userEvent.fill(search, "search-");
+  await expect.element(results.getByRole("option")).toHaveLength(2);
+
+  const sortButton = page.getByRole("button", { name: "Sort search results: Best match" });
+  await expect.element(sortButton).toBeVisible();
+  await sortButton.click();
+  await page.getByRole("menuitemradio", { name: "Oldest created" }).click();
+
+  await expect
+    .element(page.getByRole("button", { name: "Sort search results: Oldest created" }))
+    .toBeVisible();
+  expect(useUiStateStore.getState().sidebarSearchSortOrder).toBe("oldest");
+  await expect
+    .element(results.getByRole("option").nth(0))
+    .toHaveAccessibleName(new RegExp(first.title));
+  await expect
+    .element(results.getByRole("option").nth(1))
+    .toHaveAccessibleName(new RegExp(second.title));
+
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Oldest created" }))
+    .not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Sort search results: Oldest created" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest created" }).click();
+  await expect
+    .element(results.getByRole("option").nth(0))
+    .toHaveAccessibleName(new RegExp(second.title));
+  await expect
+    .element(results.getByRole("option").nth(1))
+    .toHaveAccessibleName(new RegExp(first.title));
 });

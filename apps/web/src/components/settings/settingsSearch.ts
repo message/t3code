@@ -425,6 +425,14 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "sidebar-section-spacing",
+    title: msg("Sidebar section spacing"),
+    to: "/settings/appearance",
+    searchTerms: [
+      msg("inbox settled header margin padding icon font title badge compact density size"),
+    ],
+  },
+  {
     id: "thread-details-items",
     title: msg("Thread details"),
     to: "/settings/appearance",

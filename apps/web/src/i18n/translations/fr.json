@@ -24032,5 +24032,16 @@
   "7459bbb7b5bfcb25": ["Download all ", ["count"], " files"],
   "d41df033eda4909f": ["Downloaded ", ["downloaded"], " of ", ["total"], " files"],
   "4b3f033601b5aff4": "Some files could not be added to the archive.",
-  "2a77d31182c9756f": "Could not download files"
+  "2a77d31182c9756f": "Could not download files",
+  "222a33217f2128a2": "Best match",
+  "17b859921fce5ab1": "Newest created",
+  "c7d03e17addafd3c": "Oldest created",
+  "b4ea2df10a3a74e0": ["Sort search results: ", ["sort"]],
+  "c522926c4e55bbe1": "Sort search results",
+  "045ef1929813b3d7": "Sidebar section spacing",
+  "06e451e573649048": "Compact",
+  "ca365add8106f1f9": "Default",
+  "d58bae1a6dfd0712": "Section spacing",
+  "dd2e4fe0cf4e21ee": "Adjust spacing, title, icon, and badge size for sidebar section headers such as Inbox and Settled.",
+  "e02f5418932c4c1f": "inbox settled header margin padding icon font title badge compact density size"
 }

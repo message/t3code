@@ -3,6 +3,10 @@ import { EnvironmentId, PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
+import {
+  isThreadSearchSortOrder,
+  type ThreadSearchSortOrder,
+} from "@t3tools/client-runtime/state/thread-list";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const isEnvironmentId = Schema.is(EnvironmentId);
@@ -30,6 +34,7 @@ export interface PersistedUiState {
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
   sidebarExcludedEnvironmentIds?: string[];
+  sidebarSearchSortOrder?: string;
   pullRequestMergeMethod?: string;
 }
 
@@ -38,6 +43,7 @@ export interface UiProjectState {
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
   sidebarExcludedEnvironmentIds: EnvironmentId[];
+  sidebarSearchSortOrder: ThreadSearchSortOrder;
 }
 
 export interface UiThreadState {
@@ -60,6 +66,7 @@ const initialState: UiState = {
   projectOrder: [],
   sidebarProjectScopeKeys: [],
   sidebarExcludedEnvironmentIds: [],
+  sidebarSearchSortOrder: "relevance",
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
   pullRequestMergeMethod: "merge",
@@ -151,6 +158,9 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
+    sidebarSearchSortOrder: isThreadSearchSortOrder(parsed.sidebarSearchSortOrder)
+      ? parsed.sidebarSearchSortOrder
+      : initialState.sidebarSearchSortOrder,
     pullRequestMergeMethod: isPullRequestMergeMethod(parsed.pullRequestMergeMethod)
       ? parsed.pullRequestMergeMethod
       : initialState.pullRequestMergeMethod,
@@ -201,6 +211,7 @@ export function persistState(state: UiState): boolean {
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         sidebarExcludedEnvironmentIds: state.sidebarExcludedEnvironmentIds,
+        sidebarSearchSortOrder: state.sidebarSearchSortOrder,
         // Older clients read only this field.
         sidebarProjectScopeKey:
           state.sidebarProjectScopeKeys.length === 1
@@ -292,6 +303,12 @@ function setSidebarProjectScopeKeys(state: UiState, projectKeys: readonly string
   };
 }
 
+function setSidebarSearchSortOrder(state: UiState, sortOrder: ThreadSearchSortOrder): UiState {
+  return state.sidebarSearchSortOrder === sortOrder
+    ? state
+    : { ...state, sidebarSearchSortOrder: sortOrder };
+}
+
 function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMethod): UiState {
   return state.pullRequestMergeMethod === method
     ? state
@@ -370,6 +387,7 @@ interface UiStateStore extends UiState {
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
+  setSidebarSearchSortOrder: (sortOrder: ThreadSearchSortOrder) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
@@ -426,6 +444,8 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
   setSidebarProjectScopeKeys: (projectKeys) =>
     set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
+  setSidebarSearchSortOrder: (sortOrder) =>
+    set((state) => setSidebarSearchSortOrder(state, sortOrder)),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
@@ -447,6 +467,9 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
+  }
+  if (state.sidebarSearchSortOrder !== previous.sidebarSearchSortOrder) {
+    pendingPreferences.sidebarSearchSortOrder = state.sidebarSearchSortOrder;
   }
   if (state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey) {
     pendingPreferences.defaultAdvertisedEndpointKey = state.defaultAdvertisedEndpointKey;

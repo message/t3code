@@ -9,11 +9,17 @@ const tones = {
   accent: { label: "text-primary", line: "bg-primary/50" },
 } as const;
 
+const sizes = {
+  default: { text: "text-xs", chevron: "size-3" },
+  large: { text: "text-sm", chevron: "size-3.5" },
+} as const;
+
 export function CollapsibleSectionHeader({
   children,
   expanded,
   tone = "muted",
   variant = "default",
+  size = "default",
   accessory,
   icon,
   ...buttonProps
@@ -21,6 +27,7 @@ export function CollapsibleSectionHeader({
   expanded: boolean;
   tone?: keyof typeof tones;
   variant?: "default" | "panel" | "sidebar";
+  size?: keyof typeof sizes;
   accessory?: ReactNode;
   icon?: ReactNode;
 }) {
@@ -30,7 +37,8 @@ export function CollapsibleSectionHeader({
       type="button"
       aria-expanded={expanded}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "flex w-full cursor-pointer items-center gap-2 rounded-md text-left font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        sizes[size].text,
         variant === "sidebar" ? "min-h-8 py-1" : "h-8",
         variant === "panel" ? "ps-2 pe-2.5" : "px-2",
         tones[tone].label,
@@ -56,7 +64,11 @@ export function CollapsibleSectionHeader({
       {accessory}
       <ChevronDownIcon
         aria-hidden
-        className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
+        className={cn(
+          "shrink-0 transition-transform",
+          sizes[size].chevron,
+          !expanded && "-rotate-90",
+        )}
       />
     </button>
   );

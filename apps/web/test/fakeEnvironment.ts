@@ -245,6 +245,7 @@ export interface FakeThread {
   readonly deleted?: true;
   readonly id: ThreadId;
   readonly title: string;
+  readonly createdAt?: DateTime.Utc;
   /** Defaults to GPT-5.4 on Codex. */
   readonly modelSelection?: ModelSelection;
   /** The first is the thread's active provider thread. */
@@ -325,7 +326,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     hasActionableProposedPlan: false,
     itemCount: thread.items.length,
     visibleItemCount: thread.items.length,
-    createdAt: AT,
+    createdAt: thread.createdAt ?? AT,
     updatedAt: AT,
     archivedAt: null,
     settledOverride: thread.olderSettled ? "settled" : null,
@@ -365,7 +366,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       ...(shell.delegatedFrom === undefined ? {} : { delegatedFrom: shell.delegatedFrom }),
       createdBy: shell.createdBy,
       creationSource: shell.creationSource,
-      createdAt: AT,
+      createdAt: thread.createdAt ?? AT,
       updatedAt: AT,
       archivedAt: null,
       settledOverride: shell.settledOverride,

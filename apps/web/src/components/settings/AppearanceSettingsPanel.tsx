@@ -40,6 +40,7 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
+import { SidebarSectionSpacingControl } from "./SidebarSectionSpacingControl";
 import { TimelineMinimapPositionControl } from "./TimelineMinimapPositionControl";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
@@ -371,6 +372,11 @@ export function AppearanceSettingsPanel() {
           {...searchableSetting("timeline-minimap-position")}
           description={gt`Choose which side of the chat shows the timeline minimap.`}
           control={<TimelineMinimapPositionControl />}
+        />
+        <SettingsRow
+          {...searchableSetting("sidebar-section-spacing")}
+          description={gt`Adjust spacing, title, icon, and badge size for sidebar section headers such as Inbox and Settled.`}
+          control={<SidebarSectionSpacingControl />}
         />
         <ThreadDetailsItemsRow />
         <SidebarRowLayoutRow />

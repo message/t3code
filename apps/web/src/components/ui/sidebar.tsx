@@ -378,7 +378,7 @@ function Sidebar({
             </SheetHeader>
             <div
               className={cn(
-                "flex h-full w-full flex-col pb-safe pt-safe",
+                "flex h-full w-full flex-col bg-sidebar surface-grain pb-safe pt-safe",
                 side === "left" ? "pl-safe" : "pr-safe",
               )}
               {...props}
