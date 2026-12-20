@@ -33,7 +33,8 @@ interface PendingUserInputPanelProps {
   respondingRequestIds: RuntimeRequestId[];
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  onToggleOption: (questionId: string, optionValue: string) => void;
+  onToggleOption: (questionId: string, optionValue: string) => boolean;
+  onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }
 
@@ -46,6 +47,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   answers,
   questionIndex,
   onToggleOption,
+  onAdvance,
   onDismiss,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
@@ -63,6 +65,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       answers={answers}
       questionIndex={questionIndex}
       onToggleOption={onToggleOption}
+      onAdvance={onAdvance}
       onDismiss={onDismiss}
     />
   );
@@ -77,6 +80,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   answers,
   questionIndex,
   onToggleOption,
+  onAdvance,
   onDismiss,
 }: {
   prompt: PendingUserInput;
@@ -86,7 +90,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   isResponding: boolean;
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
-  onToggleOption: (questionId: string, optionValue: string) => void;
+  onToggleOption: (questionId: string, optionValue: string) => boolean;
+  onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
@@ -315,8 +320,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       type="button"
                       aria-pressed={isSelected}
                       disabled={disabled || isResponding}
-                      onClick={() => {
-                        onToggleOption(activeQuestion.id, optionValue);
+                      onClick={(event) => {
+                        const advanceAfterSelect =
+                          (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+                        if (advanceAfterSelect && responseDisabled) return;
+                        if (advanceAfterSelect && activeQuestion.multiSelect && isSelected) {
+                          onAdvance();
+                          return;
+                        }
+                        if (onToggleOption(activeQuestion.id, optionValue) === false) return;
+                        if (advanceAfterSelect) {
+                          onAdvance();
+                        }
                       }}
                       className={className}
                     >

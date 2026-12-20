@@ -149,20 +149,78 @@ export function QuestionRoundAnswer({
     if (hadAnswer) persistAnswer(question.label, null);
   };
 
-  const choose = (next: RoundAnswer) => {
-    if (disabled || (incomplete && next.kind !== "skip" && next.kind !== "explain")) return;
+  const choose = (
+    next: RoundAnswer,
+    {
+      nextPicks = picks,
+      nextDrafts = otherDrafts,
+      isIncomplete = incomplete,
+    }: {
+      nextPicks?: typeof picks;
+      nextDrafts?: typeof otherDrafts;
+      isIncomplete?: boolean;
+    } = {},
+  ) => {
+    if (disabled || (isIncomplete && next.kind !== "skip" && next.kind !== "explain")) return;
     const optimisticAt = new Date().toISOString();
     const nextAnswers = { ...answers, [question.label]: next };
     const nextOpen = rest[0];
     update(messageId, {
+      picks: nextPicks,
       answers: nextAnswers,
       answeredAt: { ...answeredAt, [question.label]: optimisticAt },
-      drafts: otherDrafts,
+      drafts: nextDrafts,
       // Past the last question nothing is open, so a second click cannot add the answers twice.
       index: nextOpen ? questions.indexOf(nextOpen) : questions.length,
     });
     persistAnswer(question.label, next);
     if (!nextOpen) onSend(formatRoundAnswers(questions, nextAnswers, { earlier }));
+  };
+  const submitOnOptionClick = (
+    event: React.MouseEvent<HTMLLabelElement>,
+    position: number,
+    dictating: boolean,
+  ) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (disabled || dictating) return;
+    if (event.target instanceof Element && event.target.closest("a, button")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const nextPicked = (
+      multiple ? (picked.includes(position) ? picked : [...picked, position]) : [position]
+    ).toSorted((a, b) => a - b);
+    const samePick = nextPicked.join() === picked.join();
+    const nextAsRecommended = nextPicked.join() === question.recommended.join();
+    const nextWritesOwn = other > 0 && nextPicked.includes(other);
+    const nextOwn = nextWritesOwn ? (progress.own[question.label] ?? "") : "";
+    const nextOptions = question.options.filter((_, idx) => nextPicked.includes(idx));
+    const nextIncomplete =
+      !nextAsRecommended && (nextWritesOwn ? !nextOwn.trim() : nextOptions.length === 0);
+    if (nextIncomplete) {
+      if (!samePick) pick(nextPicked);
+      return;
+    }
+    const nextDraftKey = `${question.label}:${nextPicked.join()}`;
+    const nextDraft = drafts[nextDraftKey];
+    const nextAsSuggested: RoundAnswer = nextAsRecommended
+      ? { kind: "accept" }
+      : { kind: "pick", options: nextOptions, own: nextOwn };
+    const nextAnswer: RoundAnswer =
+      nextDraft !== undefined
+        ? nextDraft.trim()
+          ? { kind: "edit", text: nextDraft }
+          : nextAsSuggested
+        : samePick && edited
+          ? answer
+          : nextAsSuggested;
+    const baseDrafts =
+      !samePick && edited ? { ...drafts, [draftKey(question)]: answer.text } : drafts;
+    choose(nextAnswer, {
+      nextPicks: { ...picks, [question.label]: nextPicked },
+      nextDrafts:
+        nextDraft !== undefined ? { ...baseDrafts, [nextDraftKey]: undefined } : baseDrafts,
+      isIncomplete: false,
+    });
   };
   const saveDraft = () => {
     // An emptied field shows the suggestion as its placeholder, so that is what it saves.
@@ -191,10 +249,14 @@ export function QuestionRoundAnswer({
         ? "bg-foreground/[0.05] text-foreground"
         : cn("text-muted-foreground", !disabled && "hover:bg-foreground/[0.04]"),
     );
-  const optionRows = (
+  const optionRows = (dictating: boolean) => (
     <div className="-mx-2 space-y-0.5">
       {question.options.map(({ marker, text }, position) => (
-        <label key={marker} className={rowClass(position)}>
+        <label
+          key={marker}
+          className={rowClass(position)}
+          onClickCapture={(event) => submitOnOptionClick(event, position, dictating)}
+        >
           {control(position)}
           <span className="min-w-0 flex-1">
             <ChatMarkdown text={text} cwd={cwd} threadRef={threadRef} lineBreaks />
@@ -213,7 +275,10 @@ export function QuestionRoundAnswer({
         </label>
       ))}
       <div className="relative">
-        <label className={rowClass(other)}>
+        <label
+          className={rowClass(other)}
+          onClickCapture={(event) => submitOnOptionClick(event, other, dictating)}
+        >
           {control(other)}
           <T context="option: the user writes their own answer">Other</T>
         </label>
@@ -263,7 +328,7 @@ export function QuestionRoundAnswer({
             {other > 0 ? (
               multiple ? (
                 <div role="group" aria-label={question.title}>
-                  {optionRows}
+                  {optionRows(dictating)}
                 </div>
               ) : (
                 <RadioGroup
@@ -272,7 +337,7 @@ export function QuestionRoundAnswer({
                   disabled={disabled}
                   onValueChange={(position) => pick([position])}
                 >
-                  {optionRows}
+                  {optionRows(dictating)}
                 </RadioGroup>
               )
             ) : null}

@@ -29,7 +29,10 @@ const prompt: PendingUserInput = {
   ],
 };
 
-function panel(onToggleOption: (questionId: string, optionValue: string) => boolean) {
+function panel(
+  onToggleOption: (questionId: string, optionValue: string) => boolean,
+  onAdvance: () => void = vi.fn(),
+) {
   return (
     <ComposerPendingUserInputPanel
       pendingUserInputs={[prompt]}
@@ -39,6 +42,7 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       answers={{}}
       questionIndex={0}
       onToggleOption={onToggleOption}
+      onAdvance={onAdvance}
       onDismiss={vi.fn()}
     />
   );
@@ -221,6 +225,7 @@ it("shows the next question from the top after the previous one was scrolled", a
         answers={{}}
         questionIndex={questionIndex}
         onToggleOption={vi.fn(() => true)}
+        onAdvance={vi.fn()}
         onDismiss={vi.fn()}
       />
     </div>
@@ -237,4 +242,52 @@ it("shows the next question from the top after the previous one was scrolled", a
 
   const current = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
   expect(current.scrollTop).toBe(0);
+});
+
+it("advances on Ctrl+Click without unchecking a selected multi-select option", async () => {
+  const onToggleOption = vi.fn(() => true);
+  const onAdvance = vi.fn();
+  const multiPanel = (selected: boolean) => (
+    <ComposerPendingUserInputPanel
+      pendingUserInputs={[prompt]}
+      cwd={undefined}
+      threadRef={threadRef}
+      respondingRequestIds={[]}
+      answers={selected ? { question: { selectedOptionValues: ["Incremental"] } } : {}}
+      questionIndex={0}
+      onToggleOption={onToggleOption}
+      onAdvance={onAdvance}
+      onDismiss={vi.fn()}
+    />
+  );
+  await using screen = await render(multiPanel(false));
+  const option = screen.getByRole("button", { name: /Incremental/ });
+
+  await userEvent.click(option);
+  expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
+  expect(onAdvance).not.toHaveBeenCalled();
+
+  await userEvent.click(option, { modifiers: ["Control"] });
+  expect(onToggleOption.mock.calls).toEqual([
+    ["question", "Incremental"],
+    ["question", "Incremental"],
+  ]);
+  expect(onAdvance).toHaveBeenCalledTimes(1);
+
+  await screen.rerender(multiPanel(true));
+  await userEvent.click(option, { modifiers: ["Control"] });
+  expect(onToggleOption).toHaveBeenCalledTimes(2);
+  expect(onAdvance).toHaveBeenCalledTimes(2);
+});
+
+it("does not advance on Ctrl+Click when selecting the option fails", async () => {
+  const onToggleOption = vi.fn(() => false);
+  const onAdvance = vi.fn();
+  await using screen = await render(panel(onToggleOption, onAdvance));
+
+  await userEvent.click(screen.getByRole("button", { name: /Incremental/ }), {
+    modifiers: ["Control"],
+  });
+  expect(onToggleOption).toHaveBeenCalledTimes(1);
+  expect(onAdvance).not.toHaveBeenCalled();
 });
