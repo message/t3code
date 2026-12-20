@@ -335,7 +335,6 @@ export const TIMELINE_MINIMAP_TARGET_OFFSET = 24;
 // Relative to the timeline, not the viewport, so an open terminal shrinks the rail and
 // endpoint previews (centered on their strip) still fit above and below it.
 const TIMELINE_MINIMAP_MAX_HEIGHT_CSS = "max(4rem, calc(100% - 14.75rem))";
-const TIMELINE_MINIMAP_PERSISTENT_GUTTER = 48;
 
 export interface WorkGroupScrollAnchor {
   readonly entryId: string;
@@ -502,28 +501,33 @@ export function resolveTimelineMinimapCurrentIndex(input: {
   return low > 0 ? low - 1 : null;
 }
 
-export function resolveTimelineMinimapHasPersistentGutter(sideGutter: number): boolean {
-  return sideGutter >= TIMELINE_MINIMAP_PERSISTENT_GUTTER;
-}
-
 const TIMELINE_MINIMAP_HIT_STRIP_INSET = 32;
+const TIMELINE_MINIMAP_DETAILS_CARD_GAP = 12;
 const TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH = 40;
+const TIMELINE_MINIMAP_PERSISTENT_WIDTH = 16;
 const TIMELINE_MINIMAP_NAVIGATION_REACH = 14;
 
-export function resolveTimelineMinimapHitStrip(measuredSideGutter: number, scrollbarInset: number) {
+export function resolveTimelineMinimapHitStrip(
+  measuredSideGutter: number,
+  scrollbarInset: number,
+  edgeInset: number,
+) {
   const sideGutter = Number.isFinite(measuredSideGutter)
-    ? Math.max(0, Math.floor(measuredSideGutter))
+    ? Math.max(0, Math.floor(measuredSideGutter - edgeInset))
     : 0;
-  if (sideGutter < TIMELINE_MINIMAP_HIT_STRIP_INSET + TIMELINE_MINIMAP_NAVIGATION_REACH) {
-    // The scroller clips pointer targets inside its reserved scrollbar gutter.
-    return { inset: scrollbarInset, width: Math.min(8, Math.max(0, sideGutter - scrollbarInset)) };
-  }
+  const besideDetails = edgeInset > 0;
+  const preferredInset = besideDetails
+    ? TIMELINE_MINIMAP_DETAILS_CARD_GAP
+    : TIMELINE_MINIMAP_HIT_STRIP_INSET;
+  const availableWidth = sideGutter - preferredInset;
+  const hasNavigation = availableWidth >= TIMELINE_MINIMAP_NAVIGATION_REACH;
+  // The scroller clips pointer targets inside its reserved scrollbar gutter.
+  const inset = hasNavigation || besideDetails ? preferredInset : scrollbarInset;
+  const maxWidth = hasNavigation ? TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH : 8;
   return {
-    inset: TIMELINE_MINIMAP_HIT_STRIP_INSET,
-    width: Math.min(
-      TIMELINE_MINIMAP_HIT_STRIP_MAX_WIDTH,
-      sideGutter - TIMELINE_MINIMAP_HIT_STRIP_INSET,
-    ),
+    inset,
+    width: Math.min(maxWidth, Math.max(0, sideGutter - inset)),
+    hasPersistentGutter: availableWidth >= TIMELINE_MINIMAP_PERSISTENT_WIDTH,
   };
 }
 

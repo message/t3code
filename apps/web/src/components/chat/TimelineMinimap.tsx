@@ -1,5 +1,12 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
-import { useImperativeHandle, useRef, useState, type MouseEvent, type Ref } from "react";
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
@@ -42,6 +49,7 @@ export function TimelineMinimap({
   ref,
   scrollNode,
   side,
+  edgeInset = 0,
   hasPersistentGutter,
   hitStrip: { inset: hitStripInset, width: hitStripWidth },
   items,
@@ -50,6 +58,7 @@ export function TimelineMinimap({
 }: {
   scrollNode: HTMLElement;
   side: MinimapSide;
+  edgeInset?: number;
   hasPersistentGutter: boolean;
   hitStrip: { inset: number; width: number };
   ref: Ref<{
@@ -148,9 +157,9 @@ export function TimelineMinimap({
     <div
       className={cn(
         "group/minimap pointer-events-none absolute bottom-0 h-[calc(100cqh+var(--chat-header-height,0px))] w-18",
-        // Align to the viewport edge even when the scroller's lane insets differ.
+        // Keep the edge relative to the viewport when the scroller's lane insets differ.
         side === "right"
-          ? "right-[calc(50%-50cqw+(var(--chat-lane-inset-start,0px)-var(--chat-lane-inset-end,0px))/2)]"
+          ? "right-[calc(50%-50cqw+(var(--chat-lane-inset-start,0px)-var(--chat-lane-inset-end,0px))/2+var(--timeline-minimap-edge-inset))]"
           : "left-[calc(50%-50cqw+(var(--chat-lane-inset-end,0px)-var(--chat-lane-inset-start,0px))/2)]",
         hasPersistentGutter
           ? "opacity-100"
@@ -159,6 +168,7 @@ export function TimelineMinimap({
       data-testid="timeline-minimap"
       data-side={side}
       data-persistent-gutter={hasPersistentGutter ? "true" : "false"}
+      style={{ "--timeline-minimap-edge-inset": `${edgeInset}px` } as CSSProperties}
     >
       <div className="relative h-full w-full select-none">
         <div
@@ -305,9 +315,9 @@ export function TimelineMinimap({
         <div
           className={cn(
             "pointer-events-none absolute bottom-0 top-[calc(-1*var(--chat-header-height,0px))] z-40 select-none",
-            side === "right" ? "right-0" : "left-0",
             !hasPersistentGutter && "transition-opacity duration-150 starting:opacity-0",
           )}
+          style={{ [side]: edgeInset }}
         >
           <div
             className="absolute top-1/2 -translate-y-1/2"

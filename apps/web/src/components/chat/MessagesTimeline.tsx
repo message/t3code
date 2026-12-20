@@ -105,7 +105,6 @@ import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setu
 import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
 import {
   resolveTimelineIsAtEnd,
-  resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapCurrentIndex,
   isTimelineMinimapTurnVisible,
   resolveTimelineMinimapVisibleRange,
@@ -1010,6 +1009,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   });
   const minimapGutter = minimapGutters[minimapSide];
   const minimapScrollbarInset = minimapSide === "right" ? minimapGutters.scrollbarRight : 0;
+  const minimapEdgeInset = minimapSide === "right" ? (canvas?.inlineDetailsRightInset ?? 0) : 0;
+  const minimapHitStrip = resolveTimelineMinimapHitStrip(
+    minimapGutter,
+    minimapScrollbarInset,
+    minimapEdgeInset,
+  );
   // Every full-screen viewer reports false when it unmounts, so a row that leaves the list
   // while full screen releases its pin too.
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
@@ -1995,8 +2000,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 scrollNode={timelineScrollNode}
                 items={minimapItems}
                 side={minimapSide}
-                hasPersistentGutter={resolveTimelineMinimapHasPersistentGutter(minimapGutter)}
-                hitStrip={resolveTimelineMinimapHitStrip(minimapGutter, minimapScrollbarInset)}
+                edgeInset={minimapEdgeInset}
+                hasPersistentGutter={minimapHitStrip.hasPersistentGutter}
+                hitStrip={minimapHitStrip}
                 stripMap={minimapStripMap}
                 onSelect={(item) => {
                   navigateTimeline();

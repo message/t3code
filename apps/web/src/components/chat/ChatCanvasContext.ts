@@ -27,5 +27,6 @@ export const useChatCanvas = () => useContext(ChatCanvasContext);
 
 export const ChatCanvasTimelineContext = createContext<{
   previewEndInset: number | null;
+  inlineDetailsRightInset: number;
   registerTimeline: (element: HTMLElement | null) => void;
 } | null>(null);
