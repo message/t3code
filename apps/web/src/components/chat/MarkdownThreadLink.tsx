@@ -133,6 +133,7 @@ export function MarkdownThreadLink(props: {
               />
             }
             aria-label={gt`Thread, ${{ title }}`}
+            data-markdown-linked-thread=""
             data-markdown-copy={formatHostedThreadLink(writtenRef, title, configuredHostedAppUrl())}
           >
             <MessagesSquareIcon />
