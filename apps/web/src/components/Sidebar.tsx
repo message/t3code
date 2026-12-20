@@ -311,7 +311,7 @@ import {
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
   SidebarDragBoundary,
-  createStickySidebarHeaders,
+  SidebarListSection,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
@@ -2087,9 +2087,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attachTreeRef = (node: HTMLUListElement) => {
     const detachMotion = attachListMotionRef(node);
     const detachTree = attachSidebarTree(node);
-    const detachStickyHeaders = createStickySidebarHeaders(node);
     return () => {
-      detachStickyHeaders();
       detachTree?.();
       detachMotion();
     };
@@ -2454,7 +2452,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragCarriedRef.current = carried;
     const firstShelf = list?.querySelector(
       '[data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]',
-    );
+    )?.parentElement?.parentElement;
     const scale = labelHeight / SIDEBAR_DRAG_LABEL_HEIGHT;
     // Match the sorting strategy's measured card height and fallback when the list has only slim rows.
     const cardGrowth =
@@ -4246,7 +4244,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     };
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
-                    const items: ReactNode[] = [
+                    const ungroupedRows: ReactNode[] = [
                       <SidebarDraftBlock
                         key="draft-sessions"
                         draftIds={draftIds}
@@ -4266,6 +4264,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    const sections: Array<{
+                      marker: string;
+                      rows: ReactNode[];
+                      className: string | undefined;
+                    }> = [];
+                    let items = ungroupedRows;
+                    const startSection = (marker: string, className?: string) => {
+                      items = [];
+                      sections.push({ marker, rows: items, className });
+                    };
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4358,6 +4366,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         if (!item.hidden)
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
+                      }
+                      if (item.marker === "active-placeholder") {
+                        startSection(
+                          item.marker,
+                          showInboxEmptyState && from === null ? "flex-1" : undefined,
+                        );
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
@@ -4500,11 +4514,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           break;
                         case "working-header":
+                          startSection(item.marker, "mt-auto");
                           items.push(
                             <SidebarSectionHeader
                               key="working-shelf-header"
                               marker="working-header"
-                              className="mt-auto"
                               sticky={from === null}
                               label={gt({ context: "sidebar section" })`Working`}
                               icon={ActivityIcon}
@@ -4518,11 +4532,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "snoozed-header":
+                          startSection(
+                            item.marker,
+                            workingThreads.length === 0 ? "mt-auto" : undefined,
+                          );
                           items.push(
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
-                              className={cn(workingThreads.length === 0 && "mt-auto")}
                               sticky={from === null}
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               icon={AlarmClockIcon}
@@ -4535,13 +4552,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "settled-header":
+                          startSection(
+                            item.marker,
+                            workingThreads.length + snoozedThreads.length === 0
+                              ? "mt-auto"
+                              : undefined,
+                          );
                           items.push(
                             <SidebarSectionHeader
                               key="settled-shelf-header"
                               marker="settled-header"
-                              className={cn(
-                                workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
-                              )}
                               sticky={from === null}
                               label={gt({ context: "sidebar section" })`Settled`}
                               icon={CircleCheckIcon}
@@ -4574,44 +4594,53 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           break;
                       }
                     }
-                    return items;
+                    if (settledShelfExpanded && hiddenSettledCount > 0) {
+                      items.push(
+                        <li key="settled-more" data-sidebar-card="row" className="list-none">
+                          <button
+                            type="button"
+                            data-sidebar-row="settled:more"
+                            data-sidebar-parent="shelf:settled"
+                            aria-disabled={olderSettledShelf.loading}
+                            onClick={() => {
+                              if (olderSettledShelf.loading) return;
+                              olderSettledShelf.retry();
+                              // A failed page was already counted when it was first asked for.
+                              if (!olderSettledFailed) showMoreSettled();
+                            }}
+                            className={REVEAL_ROW_CLASS_NAME}
+                          >
+                            {/* Plus means "add", so revealing more uses a chevron. */}
+                            <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
+                            {olderSettledShelf.loading
+                              ? gt`Loading`
+                              : olderSettledFailed
+                                ? gt`Could not load older threads. Retry`
+                                : gt`${plural(
+                                    {
+                                      count: Math.min(
+                                        hiddenSettledCount,
+                                        THREAD_LIST_SETTLED_PAGE_COUNT,
+                                      ),
+                                    },
+                                    {
+                                      one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                      other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                    },
+                                  )}`}
+                          </button>
+                        </li>,
+                      );
+                    }
+                    return [
+                      ...ungroupedRows,
+                      ...sections.map(({ marker, rows, className }) => (
+                        <SidebarListSection key={marker} className={className}>
+                          {rows}
+                        </SidebarListSection>
+                      )),
+                    ];
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
-                    <li data-sidebar-card="row" className="list-none">
-                      <button
-                        type="button"
-                        data-sidebar-row="settled:more"
-                        data-sidebar-parent="shelf:settled"
-                        aria-disabled={olderSettledShelf.loading}
-                        onClick={() => {
-                          if (olderSettledShelf.loading) return;
-                          olderSettledShelf.retry();
-                          // A failed page was already counted when it was first asked for.
-                          if (!olderSettledFailed) showMoreSettled();
-                        }}
-                        className={REVEAL_ROW_CLASS_NAME}
-                      >
-                        {/* Plus means "add", so revealing more uses a chevron. */}
-                        <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
-                        {olderSettledShelf.loading
-                          ? gt`Loading`
-                          : olderSettledFailed
-                            ? gt`Could not load older threads. Retry`
-                            : gt`${plural(
-                                {
-                                  count: Math.min(
-                                    hiddenSettledCount,
-                                    THREAD_LIST_SETTLED_PAGE_COUNT,
-                                  ),
-                                },
-                                {
-                                  one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                  other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                },
-                              )}`}
-                      </button>
-                    </li>
-                  ) : null}
                 </ul>
               </SidebarSortableContext>
             </DndContext>

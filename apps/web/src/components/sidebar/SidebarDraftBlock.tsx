@@ -38,6 +38,7 @@ import {
 } from "./SidebarThreadRow";
 import {
   SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME,
+  SidebarListSection,
   SidebarSectionToggle,
   useSidebarSectionHeaderSpacingClassName,
 } from "./SidebarListMarkers";
@@ -383,11 +384,10 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
     return null;
   }
   return (
-    <>
+    <SidebarListSection>
       <li
         data-testid="sidebar-drafts-header"
         data-sidebar-card="head"
-        data-sidebar-sticky-header={props.sticky ? "" : undefined}
         className={cn(
           "list-none",
           props.sticky ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "mx-0.5",
@@ -430,6 +430,6 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
           />
         );
       })}
-    </>
+    </SidebarListSection>
   );
 });

@@ -2931,10 +2931,18 @@ code {
 }
 
 @layer components {
-  /* A sidebar section is a run of sibling rows in one flat list (drag needs them flat), so
-     the header's rule marks where it starts; this gap marks where it ends. */
+  /* Separate the last card of each section from the next section. */
   [data-sidebar-card]:not(:has(+ [data-sidebar-card="row"]), :last-child) {
     margin-bottom: 0.625rem;
+  }
+
+  /* Keep the gap inside the sticky boundary when the header is the only row. */
+  li:has(~ :not([inert]))
+    > [data-sidebar-section-rows]:has(> [data-sidebar-card]:last-child)::after {
+    content: "";
+    flex: none;
+    height: 0.625rem;
+    margin-top: -1px;
   }
 
   .chat-composer-lane {
