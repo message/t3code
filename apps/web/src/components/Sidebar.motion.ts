@@ -1,3 +1,5 @@
+import { sidebarListRows } from "./Sidebar.rows";
+
 const motionTiming = { duration: 150, easing: "ease-out" };
 const rowTravel = (height: number) => Math.min(height, 40);
 // Fades clone removed rows and animate clones and entries; intervening layout reads force reflows.
@@ -16,13 +18,16 @@ type RowPosition = {
 const crossesWorking = (from: RowPosition, to: RowPosition) =>
   from.section !== to.section && (from.section === "working" || to.section === "working");
 
+// A thread can remount when it moves to another section.
+const rowKey = (row: HTMLElement) => row.dataset.threadItem ?? row;
+
 function progress(animation: Animation) {
   return animation.playState === "finished"
     ? 1
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
 
-/** Position the list so all direct children's offsetTop share an origin. */
+/** Position the list so all rows' offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
   let positions: Map<HTMLElement, RowPosition> | null = null;
   let disposed = false;
@@ -32,7 +37,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
   const running = new Map<HTMLElement, { animation: Animation; offset: number }>();
   const entering = new Map<HTMLElement, { animation: Animation; travel: number }>();
   const exiting = new Map<HTMLElement, Animation>();
-  let released: { tops: Map<HTMLElement, number>; scrollTop: number } | null = null;
+  let released: { tops: Map<HTMLElement | string, number>; scrollTop: number } | null = null;
   const scroller = parent.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
   const originalPaddingBottom = parent.style.paddingBottom;
   let releasePadding = 0;
@@ -172,8 +177,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       }
       trimReleasePadding();
       const next = new Map(
-        Array.from(parent.children)
-          .filter((node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node))
+        sidebarListRows(parent)
+          .filter((node) => !exiting.has(node))
           .map((node) => [
             node,
             {
@@ -185,6 +190,22 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
             },
           ]),
       );
+      if (animate && positions !== null && !reducedMotion?.matches) {
+        const nextByKey = new Map([...next.keys()].map((node) => [rowKey(node), node]));
+        positions = new Map(
+          [...positions].map(([node, position]) => {
+            const replacement = nextByKey.get(rowKey(node));
+            if (
+              !replacement ||
+              replacement === node ||
+              crossesWorking(position, next.get(replacement)!)
+            ) {
+              return [node, position];
+            }
+            return [replacement, { ...position, top: position.top + remainingOffset(node) }];
+          }),
+        );
+      }
       // Rows that fade out and back in instead of moving.
       const crossed = new Set<HTMLElement>();
       let fadeCount = 0;
@@ -297,7 +318,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       if (released !== null) {
         if (!reducedMotion?.matches) {
           for (const [node, position] of next) {
-            const top = released.tops.get(node);
+            const top = released.tops.get(rowKey(node));
             if (top !== undefined) move(node, top - position.top);
           }
         }
@@ -312,11 +333,9 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       const origin = parent.getBoundingClientRect().top + offset;
       released = {
         tops: new Map(
-          Array.from(parent.children)
-            .filter(
-              (node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node),
-            )
-            .map((node) => [node, node.getBoundingClientRect().top - origin]),
+          sidebarListRows(parent)
+            .filter((node) => !exiting.has(node))
+            .map((node) => [rowKey(node), node.getBoundingClientRect().top - origin]),
         ),
         scrollTop: (scroller?.scrollTop ?? 0) - offset,
       };

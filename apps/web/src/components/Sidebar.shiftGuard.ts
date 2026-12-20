@@ -1,3 +1,5 @@
+import { sidebarListRows } from "./Sidebar.rows";
+
 // How long a row the list just moved ignores presses. A click that was already
 // on its way when the row slid under the pointer lands within this window.
 const MOVED_ROW_PRESS_DELAY_MS = 500;
@@ -24,9 +26,7 @@ function readTops(list: HTMLElement) {
   const tops = new Map<HTMLElement, number>();
   // Include list.offsetTop so hiding the empty state above the list keeps bottom-aligned rows invariant.
   const listTop = list.offsetTop;
-  for (const child of list.children) {
-    if (child instanceof HTMLElement) tops.set(child, listTop + child.offsetTop);
-  }
+  for (const row of sidebarListRows(list)) tops.set(row, listTop + row.offsetTop);
   return tops;
 }
 
@@ -34,7 +34,7 @@ function readTops(list: HTMLElement) {
  * Drops presses on rows that something other than the user just moved, so a
  * thread settling, waking or arriving above the pointer cannot hand its click
  * to the neighbouring row. Call `update` after each commit that can move rows.
- * The list must be positioned so every direct child's offsetTop shares its origin.
+ * The list must be positioned so every row's offsetTop shares its origin.
  */
 export function createSidebarShiftGuard(list: HTMLElement) {
   const view = list.ownerDocument.defaultView;
@@ -49,7 +49,16 @@ export function createSidebarShiftGuard(list: HTMLElement) {
 
   const rowOf = (target: EventTarget | null) => {
     let node = target instanceof Node ? target : null;
-    while (node !== null && node.parentNode !== list) node = node.parentNode;
+    while (node !== null && node.parentNode !== list) {
+      const parent = node.parentNode;
+      if (
+        parent instanceof HTMLElement &&
+        parent.hasAttribute("data-sidebar-section-rows") &&
+        parent.parentElement?.parentElement === list
+      )
+        break;
+      node = parent;
+    }
     return node instanceof Element ? node : null;
   };
   const swallow = (event: Event) => {
