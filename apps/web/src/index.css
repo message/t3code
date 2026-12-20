@@ -2274,8 +2274,18 @@ code {
   display: inline-block;
 }
 
-.chat-markdown a {
-  text-decoration: none;
+.chat-markdown
+  a[href]:not(
+    :has(> [data-slot="context-chip-label"]),
+    [data-markdown-image-link],
+    [data-footnote-ref],
+    [data-footnote-backref]
+  ),
+.chat-markdown a[href] > [data-slot="context-chip-label"],
+.chat-markdown [data-markdown-linked-thread] > [data-slot="context-chip-label"] {
+  text-decoration: underline;
+  /* Keep the underline within Chromium's selection paint area. */
+  text-underline-offset: auto;
 }
 
 /* Triple-click selection stops at block-level boxes, flex items included, so file chips in
@@ -2324,24 +2334,6 @@ code {
 
 .chat-markdown a[data-git-reference] {
   color: var(--app-theme-git-reference, var(--info-foreground));
-}
-
-.chat-markdown
-  a:not(
-    .chat-markdown-file-link,
-    :has([data-slot="context-chip-label"]),
-    [data-markdown-image-link]
-  ):hover,
-.chat-markdown
-  a:not(
-    .chat-markdown-file-link,
-    :has([data-slot="context-chip-label"]),
-    [data-markdown-image-link]
-  ):focus-visible {
-  background-image: radial-gradient(circle, currentcolor 0.75px, transparent 1px);
-  background-position: left bottom;
-  background-repeat: repeat-x;
-  background-size: 4px 2px;
 }
 
 :is(.chat-markdown, .composer-tiptap) blockquote {
