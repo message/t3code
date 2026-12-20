@@ -509,6 +509,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.timelineMinimapSide !== DEFAULT_UNIFIED_SETTINGS.timelineMinimapSide
       ? [messages(msg("Timeline minimap position"))]
       : []),
+    ...(settings.sidebarSectionHeaderSpacing !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarSectionHeaderSpacing
+      ? [messages(msg("Sidebar section spacing"))]
+      : []),
     ...(settings.effortDisplay !== DEFAULT_UNIFIED_SETTINGS.effortDisplay
       ? [gt`Effort display`]
       : []),
@@ -724,6 +728,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
       timelineMinimapSide: DEFAULT_UNIFIED_SETTINGS.timelineMinimapSide,
+      sidebarSectionHeaderSpacing: DEFAULT_UNIFIED_SETTINGS.sidebarSectionHeaderSpacing,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       language: DEFAULT_UNIFIED_SETTINGS.language,

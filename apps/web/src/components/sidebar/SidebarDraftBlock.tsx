@@ -39,6 +39,7 @@ import {
 import {
   SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME,
   SidebarSectionToggle,
+  useSidebarSectionHeaderSpacingClassName,
 } from "./SidebarListMarkers";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -356,6 +357,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
 }) {
   const pendingOwners = usePendingKeyOwners();
   const gt = useGT();
+  const sectionSpacingClassName = useSidebarSectionHeaderSpacingClassName();
   const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
   const draftsByThreadKey = useComposerDraftStore(
     useShallow((store) =>
@@ -389,6 +391,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
         className={cn(
           "list-none",
           props.sticky ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "mx-0.5",
+          sectionSpacingClassName,
         )}
       >
         <SidebarSectionToggle

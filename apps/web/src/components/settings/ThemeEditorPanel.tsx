@@ -57,6 +57,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { getThemeRoleLabel, ThemeColorField } from "./ThemeColorPicker";
 import { ThemeCssEditor } from "./ThemeCssEditor";
+import { SidebarSectionSpacingControl } from "./SidebarSectionSpacingControl";
 import { TimelineMinimapPositionControl } from "./TimelineMinimapPositionControl";
 import {
   clearThemeInspectorHover,
@@ -1566,6 +1567,12 @@ export function ThemeEditorPanel({
               {messages(msg("Timeline minimap position"))}
             </span>
             <TimelineMinimapPositionControl />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-3 py-1.5">
+            <span className="text-xs text-muted-foreground">
+              {messages(msg("Section spacing"))}
+            </span>
+            <SidebarSectionSpacingControl />
           </div>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pl-3 pr-1.5">
             {renderNameField()}

@@ -1,8 +1,10 @@
+import { type SidebarSectionHeaderSpacing } from "@t3tools/contracts/settings";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useLayoutEffect } from "react";
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
@@ -16,6 +18,34 @@ import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 export const SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME =
   "sticky top-0 z-10 bg-sidebar surface-grain px-0.5";
+
+const SIDEBAR_SECTION_HEADER_PRESETS: Record<
+  SidebarSectionHeaderSpacing,
+  {
+    readonly padding: string;
+    readonly size: "default" | "large";
+    readonly icon: string;
+    readonly badge: string;
+  }
+> = {
+  compact: {
+    padding: "py-0",
+    size: "default",
+    icon: "size-3.5",
+    badge: "px-1.5 text-3xs/[1.6]",
+  },
+  default: {
+    padding: "py-1",
+    size: "large",
+    icon: "size-4",
+    badge: "px-1.5 text-2xs/[1.5]",
+  },
+};
+
+export function useSidebarSectionHeaderSpacingClassName(): string {
+  const spacing = useClientSettings((settings) => settings.sidebarSectionHeaderSpacing);
+  return SIDEBAR_SECTION_HEADER_PRESETS[spacing].padding;
+}
 
 const SIDEBAR_STICKY_HEADER_ATTR = "data-sidebar-sticky-header";
 
@@ -138,6 +168,8 @@ type SidebarGroupHeading = Omit<SidebarSectionToggleProps, "section"> & {
 };
 
 export function SidebarSectionToggle({ icon: Icon, section, ...props }: SidebarSectionToggleProps) {
+  const spacing = useClientSettings((settings) => settings.sidebarSectionHeaderSpacing);
+  const preset = SIDEBAR_SECTION_HEADER_PRESETS[spacing];
   const rowGroup = section === "drafts" || section === "inbox" ? "group" : "shelf";
   return (
     <CollapsibleSectionHeader
@@ -145,14 +177,20 @@ export function SidebarSectionToggle({ icon: Icon, section, ...props }: SidebarS
       expanded={props.expanded}
       tone={props.isDropTarget ? "accent" : "strong"}
       variant="sidebar"
-      icon={<Icon aria-hidden data-sidebar-section-icon="" className="size-3.5 shrink-0" />}
+      size={preset.size}
+      icon={
+        <Icon aria-hidden data-sidebar-section-icon="" className={cn("shrink-0", preset.icon)} />
+      }
       data-sidebar-row={`${rowGroup}:${section}`}
       data-sidebar-section-header={section}
       data-testid={props["data-testid"]}
       accessory={
         <span
           data-sidebar-section-badge=""
-          className="shrink-0 rounded-full bg-sidebar-count-badge px-1.5 text-3xs/[1.6] font-semibold tabular-nums"
+          className={cn(
+            "shrink-0 rounded-full bg-sidebar-count-badge font-semibold tabular-nums",
+            preset.badge,
+          )}
         >
           {props.count}
         </span>
@@ -171,6 +209,7 @@ export function SidebarSectionPlaceholder(props: {
   showHint: boolean;
   isDropTarget: boolean;
 }) {
+  const spacingClassName = useSidebarSectionHeaderSpacingClassName();
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -179,7 +218,9 @@ export function SidebarSectionPlaceholder(props: {
       card={props.heading ? "head" : props.marker === "settled-placeholder" ? "row" : undefined}
       sticky={props.heading !== undefined}
       className={
-        props.heading ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "relative mx-0.5 -mb-px h-0"
+        props.heading
+          ? cn(SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME, spacingClassName)
+          : "relative mx-0.5 -mb-px h-0"
       }
       // Revealing on every drag scrolls the list out from under the pointer.
       revealOverflow={
@@ -251,6 +292,7 @@ export function SidebarSectionHeader(props: {
   sticky?: boolean | undefined;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
+  const spacingClassName = useSidebarSectionHeaderSpacingClassName();
   const shelf =
     props.marker === "working-header"
       ? "working"
@@ -265,6 +307,7 @@ export function SidebarSectionHeader(props: {
       sticky={props.sticky}
       className={cn(
         props.sticky ? SIDEBAR_STICKY_SECTION_HEADER_CLASS_NAME : "relative mx-0.5",
+        spacingClassName,
         props.className,
       )}
     >
