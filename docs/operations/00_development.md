@@ -65,7 +65,7 @@ Subagents and background shells only exist on ACP v2. To see them, add another l
 
 ### Reusable dev credential
 
-Only use this on a hostname where you trust every service (browsers share cookies across ports on the same hostname). Generate one secret once and put it in the main checkout's gitignored `.env` (which `t3.json` links into worktrees):
+Only use this on a hostname where you trust every service (browsers share cookies across ports on the same hostname). Generate one secret once and put it in the main checkout's gitignored `.env` (`dev-runner` reads `T3CODE_DEV_AUTH_TOKEN` from it in linked worktrees when the worktree does not set its own override):
 
 ```sh
 openssl rand -hex 32

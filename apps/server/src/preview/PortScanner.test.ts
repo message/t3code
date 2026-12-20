@@ -246,8 +246,9 @@ effectIt.effect.each([
 
 effectIt.effect("discovers owned listeners without sending HTTP or TLS probes", () => {
   const owned = `p1234\ncnode\nn[::1]:${LSOF_TEST_PORT}\n`;
-  const unowned = `p5678\ncrpc\nn127.0.0.1:${LSOF_TEST_PORT}\n`;
-  let stdout = unowned;
+  const unownedSameFamily = `p5678\ncrpc\nn[::1]:${LSOF_TEST_PORT}\n`;
+  const unownedOtherFamily = `p5679\ncrpc\nn127.0.0.1:${LSOF_TEST_PORT}\n`;
+  let stdout = unownedSameFamily;
   const requests: string[] = [];
   const fetchFn = ((input: Parameters<typeof globalThis.fetch>[0]) => {
     requests.push(String(input));
@@ -258,20 +259,42 @@ effectIt.effect("discovers owned listeners without sending HTTP or TLS probes", 
   return Effect.gen(function* () {
     const scanner = yield* ownedScanner();
     expect(yield* scanner.scan()).toHaveLength(0);
-    stdout = `${owned}${unowned}`;
+    stdout = `${owned}${unownedSameFamily}`;
     expect(yield* scanner.scan()).toHaveLength(0);
+    expect(requests).toEqual([]);
+
+    // An unowned listener on the other loopback family must not hide the owned listener.
+    stdout = `${owned}${unownedOtherFamily}`;
+    expect(yield* scanner.scan()).toMatchObject([
+      { host: "[::1]", url: `http://[::1]:${LSOF_TEST_PORT}`, pid: 1234 },
+    ]);
     expect(requests).toEqual([]);
 
     stdout = owned;
     expect(yield* scanner.scan()).toHaveLength(1);
     expect(requests).toEqual([]);
 
+    // lsof reports wildcard binds as `*:<port>` for both families; socket type selects the host.
+    stdout = `p1234\ncnode\ntIPv4\nn*:${LSOF_TEST_PORT}\n`;
+    expect(yield* scanner.scan()).toMatchObject([
+      { host: "127.0.0.1", url: `http://127.0.0.1:${LSOF_TEST_PORT}` },
+    ]);
+    // A configured IPv6 URL on the same port must not rewrite the IPv4 listener's URL.
+    expect(yield* scanner.scan([`http://[::1]:${LSOF_TEST_PORT}/docs`])).toMatchObject([
+      { host: "[::1]", url: `http://[::1]:${LSOF_TEST_PORT}/docs`, pid: null },
+      { host: "127.0.0.1", url: `http://127.0.0.1:${LSOF_TEST_PORT}`, pid: 1234 },
+    ]);
+    stdout = `p1234\ncnode\ntIPv6\nn*:${LSOF_TEST_PORT}\n`;
+    expect(yield* scanner.scan()).toMatchObject([
+      { host: "[::1]", url: `http://[::1]:${LSOF_TEST_PORT}` },
+    ]);
+
     yield* scanner.unregisterTerminal({
       threadId: "scanner-thread",
       terminalId: "scanner-terminal",
     });
     expect(yield* scanner.scan()).toHaveLength(0);
-    expect(requests).toEqual([]);
+    expect(requests).toEqual([`http://[::1]:${LSOF_TEST_PORT}/docs`]);
   }).pipe(Effect.provide(layer));
 });
 
@@ -398,8 +421,8 @@ effectIt.effect(
       expect(
         first.map(({ port, pid, processName, url }) => ({ port, pid, processName, url })),
       ).toEqual([
-        { port: 3001, pid: 4242, processName: "python3", url: "http://localhost:3001" },
-        { port: 8765, pid: 4242, processName: "python3", url: "http://localhost:8765" },
+        { port: 3001, pid: 4242, processName: "python3", url: "http://[::1]:3001" },
+        { port: 8765, pid: 4242, processName: "python3", url: "http://127.0.0.1:8765" },
       ]);
       yield* scanner.scan();
       expect(lsofSpawns).toBe(0);

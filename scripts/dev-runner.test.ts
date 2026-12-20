@@ -425,6 +425,51 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           }
         }).pipe(Effect.scoped),
       );
+
+      it.effect("uses the regular main-checkout dev auth token for a linked worktree", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const base = NodeFS.mkdtempSync(path.join(NodeOS.tmpdir(), "t3code-dev-auth-"));
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => NodeFS.rmSync(base, { recursive: true, force: true })),
+          );
+          const main = path.join(base, "main");
+          const worktreeGitDir = path.join(main, ".git", "worktrees", "wt");
+          const worktree = path.join(base, "wt");
+          const evilEnv = path.join(base, "evil.env");
+          NodeFS.mkdirSync(worktreeGitDir, { recursive: true });
+          NodeFS.mkdirSync(worktree, { recursive: true });
+          NodeFS.writeFileSync(path.join(worktree, ".git"), `gitdir: ${worktreeGitDir}\n`);
+          NodeFS.writeFileSync(path.join(worktreeGitDir, "commondir"), "../..\n");
+          NodeFS.writeFileSync(path.join(main, ".env"), "T3CODE_DEV_AUTH_TOKEN=main-token\n");
+          NodeFS.writeFileSync(evilEnv, "T3CODE_DEV_AUTH_TOKEN=evil-token\n");
+          NodeFS.symlinkSync(evilEnv, path.join(worktree, ".env"));
+
+          const capturedEnv: Array<string | undefined> = [];
+          const spawnerLayer = Layer.succeed(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.make((command) => {
+              const env = (
+                command as unknown as {
+                  readonly options?: { readonly env?: NodeJS.ProcessEnv };
+                }
+              ).options?.env;
+              capturedEnv.push(env?.T3CODE_DEV_AUTH_TOKEN);
+              return Effect.succeed(mockProcess(0));
+            }),
+          );
+          yield* runDevRunnerWithInput({ ...devServerInput, t3Home: undefined, seed: false }).pipe(
+            Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
+            Effect.provideService(HostProcess.Platform, "linux"),
+            Effect.provideService(HostProcess.WorkingDirectory, worktree),
+            Effect.provideService(HostProcess.HomeDirectory, path.join(base, "home")),
+            Effect.provideService(HostProcess.Environment, {}),
+            Effect.scoped,
+          );
+          assert.isNotEmpty(capturedEnv);
+          assert.isTrue(capturedEnv.every((token) => token === "main-token"));
+        }).pipe(Effect.scoped),
+      );
     });
   });
 });

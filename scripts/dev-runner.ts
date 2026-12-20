@@ -23,9 +23,15 @@ import { ChildProcess } from "effect/process";
 import { defaultDevMemoryLimitBytes, enforceDevMemoryLimit } from "./lib/dev-memory-limit.ts";
 import { acquireDevRunnerLock } from "./lib/dev-runner-lock.ts";
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
-import { loadRepoEnv } from "./lib/public-config.ts";
+import { loadRepoEnv, resolveWorktreeDevAuthToken } from "./lib/public-config.ts";
 
-Object.assign(process.env, loadRepoEnv());
+// Keep T3CODE_DEV_AUTH_TOKEN out of symlink-following loadRepoEnv() unless already set in the shell.
+const shellDevAuthToken = process.env.T3CODE_DEV_AUTH_TOKEN;
+const repoEnv = loadRepoEnv();
+if (shellDevAuthToken === undefined) {
+  delete repoEnv.T3CODE_DEV_AUTH_TOKEN;
+}
+Object.assign(process.env, repoEnv);
 
 const BASE_SERVER_PORT = 13773;
 const BASE_WEB_PORT = 5733;
@@ -818,9 +824,17 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     (input.t3Home?.trim() || undefined) ??
     worktreeHome ??
     (hostEnvironment.T3CODE_HOME?.trim() || undefined);
+  const fallbackDevAuthToken =
+    (input.mode === "dev" || input.mode === "dev:server") &&
+    hostEnvironment.T3CODE_DEV_AUTH_TOKEN === undefined
+      ? resolveWorktreeDevAuthToken(worktreePath)
+      : undefined;
   const env = yield* createDevRunnerEnv({
     mode: input.mode,
-    baseEnv: hostEnvironment,
+    baseEnv:
+      fallbackDevAuthToken === undefined
+        ? hostEnvironment
+        : { ...hostEnvironment, T3CODE_DEV_AUTH_TOKEN: fallbackDevAuthToken },
     serverOffset,
     webOffset,
     t3Home: resolvedT3Home,

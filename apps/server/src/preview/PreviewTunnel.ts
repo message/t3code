@@ -57,6 +57,15 @@ export class PreviewTunnelConnectError extends Schema.TaggedError<PreviewTunnelC
   }
 }
 
+export type PreviewTunnelHost = "127.0.0.1" | "::1";
+
+const parseTunnelHost = (raw: string | null): PreviewTunnelHost | undefined | null => {
+  if (raw === null) return undefined;
+  if (raw === "127.0.0.1") return "127.0.0.1";
+  if (raw === "::1" || raw === "[::1]") return "::1";
+  return null;
+};
+
 export class PreviewTunnel extends Context.Service<
   PreviewTunnel,
   {
@@ -64,6 +73,8 @@ export class PreviewTunnel extends Context.Service<
     readonly connect: (input: {
       readonly port: number;
       readonly servedPort: number | undefined;
+      /** Numeric loopback family to dial exclusively when the client chose one. */
+      readonly host?: PreviewTunnelHost | undefined;
     }) => Effect.Effect<
       { readonly reader: Socket.Reader; readonly writer: Socket.Writer },
       PreviewTunnelDisabledError | PreviewTunnelPortRefusedError | PreviewTunnelConnectError,
@@ -104,15 +115,18 @@ const make = Effect.gen(function* () {
   });
 
   const connect: PreviewTunnel["Service"]["connect"] = Effect.fn("PreviewTunnel.connect")(
-    function* ({ port, servedPort }) {
-      yield* Effect.annotateCurrentSpan({ port });
+    function* ({ port, servedPort, host }) {
+      yield* Effect.annotateCurrentSpan({ port, ...(host === undefined ? {} : { host }) });
       if (!(yield* enabled)) return yield* new PreviewTunnelDisabledError();
       // Tunnelling to this server would hand the page an unauthenticated loopback client.
       if (port === servedPort) {
         return yield* new PreviewTunnelPortRefusedError({ port });
       }
-      return yield* dial("127.0.0.1", port).pipe(
-        Effect.catch(() => dial("::1", port)),
+      const attempt =
+        host !== undefined
+          ? dial(host, port)
+          : dial("127.0.0.1", port).pipe(Effect.catch(() => dial("::1", port)));
+      return yield* attempt.pipe(
         Effect.mapError((cause) => new PreviewTunnelConnectError({ port, cause })),
       );
     },
@@ -157,12 +171,15 @@ const pump =
 const handler = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const url = requestUrl(request);
-  const port = Number(Option.getOrUndefined(url)?.searchParams.get("port") ?? Number.NaN);
+  const searchParams = Option.getOrUndefined(url)?.searchParams;
+  const port = Number(searchParams?.get("port") ?? Number.NaN);
+  const host = parseTunnelHost(searchParams?.get("host") ?? null);
   if (
     request.headers.upgrade?.toLowerCase() !== "websocket" ||
     !Number.isInteger(port) ||
     port < 1 ||
-    port > 65_535
+    port > 65_535 ||
+    host === null
   ) {
     return HttpServerResponse.text("Bad Request", { status: 400 });
   }
@@ -174,7 +191,7 @@ const handler = Effect.gen(function* () {
   return yield* Effect.gen(function* () {
     const turnedOff = yield* tunnel.watchTurnedOff;
     // Dialled before the upgrade so a dead port fails the handshake instead of an open socket.
-    const upstream = yield* tunnel.connect({ port, servedPort });
+    const upstream = yield* tunnel.connect({ port, servedPort, host });
     const client = yield* request.upgrade;
     const clientReader = yield* client.reader;
     const clientWriter = yield* client.writer;

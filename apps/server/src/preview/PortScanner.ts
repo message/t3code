@@ -125,7 +125,7 @@ const LSOF_PROBE = {
     "-P",
     "-n",
     "-F",
-    "pcn",
+    "pctn",
   ],
 } as const;
 const SHELL_COMMAND_NOT_FOUND = 127;
@@ -214,8 +214,15 @@ const parseConfiguredUrl = (raw: string): URL | null => {
   }
 };
 
+const normalizeLocalServerHost = (host: string): string => {
+  const normalized = host.toLowerCase();
+  if (normalized === "0.0.0.0" || normalized === "127.0.0.1") return "127.0.0.1";
+  if (normalized === "::1" || normalized === "[::1]") return "[::1]";
+  return normalized;
+};
+
 const localServerKey = (host: string, port: number): string =>
-  `${isLoopbackHost(host) ? "loopback" : host.toLowerCase()}:${port}`;
+  `${normalizeLocalServerHost(host)}:${port}`;
 
 const urlPort = (url: URL): number =>
   url.port.length > 0 ? Number.parseInt(url.port, 10) : url.protocol === "http:" ? 80 : 443;
@@ -273,6 +280,7 @@ const parseLsofOutput = (
   const seen = new Map<string, DiscoveredLocalServer>();
   let pid: number | null = null;
   let processName: string | null = null;
+  let socketType: string | null = null;
 
   for (const line of raw.split("\n")) {
     if (line.length === 0) continue;
@@ -282,17 +290,23 @@ const parseLsofOutput = (
       const parsed = Number.parseInt(value, 10);
       pid = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
       processName = null;
+      socketType = null;
       continue;
     }
     if (tag === "c") {
       processName = value.trim() || null;
       continue;
     }
+    if (tag === "t") {
+      socketType = value.trim() || null;
+      continue;
+    }
     if (tag === "n") {
-      const portMatch = parsePortFromLsofName(value);
-      if (portMatch == null) continue;
-      const url = `http://localhost:${portMatch}`;
-      const key = `localhost:${portMatch}`;
+      const match = parsePortFromLsofName(value, socketType);
+      if (match == null) continue;
+      const { host, port } = match;
+      const url = `http://${host}:${port}`;
+      const key = localServerKey(host, port);
       const owner = pid === null ? undefined : owners.get(pid);
       const existing = seen.get(key);
       if (existing) {
@@ -300,8 +314,8 @@ const parseLsofOutput = (
         continue;
       }
       seen.set(key, {
-        host: "localhost",
-        port: portMatch,
+        host,
+        port,
         url,
         processName,
         pid,
@@ -313,17 +327,33 @@ const parseLsofOutput = (
   return Array.from(seen.values()).toSorted((a, b) => a.port - b.port);
 };
 
-const parsePortFromLsofName = (name: string): number | null => {
+// Keep numeric loopback literals so browsers never send a pairing request or cookie across families.
+const lsofHostFromToken = (hostPart: string, socketType: string | null): string | null => {
+  if (!LSOF_LOCAL_HOST_TOKENS.has(hostPart)) return null;
+  if (hostPart === "127.0.0.1" || hostPart === "0.0.0.0") return "127.0.0.1";
+  if (hostPart === "[::1]" || hostPart === "::1" || hostPart === "[::]") return "[::1]";
+  if (hostPart === "*") {
+    if (socketType === "IPv4") return "127.0.0.1";
+    if (socketType === "IPv6") return "[::1]";
+  }
+  return "localhost";
+};
+
+const parsePortFromLsofName = (
+  name: string,
+  socketType: string | null = null,
+): { readonly host: string; readonly port: number } | null => {
   const trimmed = name.split(" ", 1)[0]?.trim() ?? "";
   if (trimmed.length === 0) return null;
   const lastColon = trimmed.lastIndexOf(":");
   if (lastColon < 0) return null;
   const hostPart = trimmed.slice(0, lastColon);
   const portPart = trimmed.slice(lastColon + 1);
-  if (!LSOF_LOCAL_HOST_TOKENS.has(hostPart)) return null;
+  const host = lsofHostFromToken(hostPart, socketType);
+  if (host === null) return null;
   const port = Number.parseInt(portPart, 10);
   if (!Number.isFinite(port) || port <= 0 || port >= 65536) return null;
-  return port;
+  return { host, port };
 };
 
 const exitedWithError = (result: ProcessRunner.ProcessRunOutput): boolean =>
@@ -364,28 +394,29 @@ const discoveredWindowsListeners = (
 const PROC_TCP_LISTEN = "0A";
 
 /** Each 32-bit word of the hex address is little-endian. */
-const procLocalAddress = (hex: string): boolean => {
+const procLocalAddressHost = (hex: string): string | null => {
   if (hex.length === 8) {
-    return hex === "00000000" || hex === "0100007F";
+    return hex === "00000000" || hex === "0100007F" ? "127.0.0.1" : null;
   }
-  if (hex.length !== 32) return false;
-  if (hex === "0".repeat(32) || hex === `${"0".repeat(24)}01000000`) return true;
-  return hex.startsWith(`${"0".repeat(16)}FFFF0000`) && procLocalAddress(hex.slice(24));
+  if (hex.length !== 32) return null;
+  if (hex === "0".repeat(32) || hex === `${"0".repeat(24)}01000000`) return "[::1]";
+  return hex.startsWith(`${"0".repeat(16)}FFFF0000`) ? procLocalAddressHost(hex.slice(24)) : null;
 };
 
 const parseProcNetTcp = (
   raw: string,
-): ReadonlyArray<{ readonly port: number; readonly inode: string }> => {
-  const listeners: Array<{ port: number; inode: string }> = [];
+): ReadonlyArray<{ readonly host: string; readonly port: number; readonly inode: string }> => {
+  const listeners: Array<{ host: string; port: number; inode: string }> = [];
   for (const line of raw.split("\n").slice(1)) {
     const fields = line.trim().split(/\s+/);
     const [address, portHex] = fields[1]?.split(":") ?? [];
     if (fields[3] !== PROC_TCP_LISTEN || !address || !portHex) continue;
-    if (!procLocalAddress(address.toUpperCase())) continue;
+    const host = procLocalAddressHost(address.toUpperCase());
+    if (host === null) continue;
     const port = Number.parseInt(portHex, 16);
     const inode = fields[9];
     if (!Number.isInteger(port) || port <= 0 || port >= 65536 || !inode) continue;
-    listeners.push({ port, inode });
+    listeners.push({ host, port, inode });
   }
   return listeners;
 };
@@ -967,19 +998,20 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     const serverOwners = yield* resolveOwners([
       ...new Set([...owners.values()].map(({ pid }) => pid)),
     ]);
-    const seen = new Map<number, DiscoveredLocalServer>();
-    for (const { port, inode } of listeners) {
+    const seen = new Map<string, DiscoveredLocalServer>();
+    for (const { host, port, inode } of listeners) {
+      const key = localServerKey(host, port);
       const socketOwner = owners.get(inode) ?? null;
       const owner = socketOwner === null ? undefined : serverOwners.get(socketOwner.pid);
-      const existing = seen.get(port);
+      const existing = seen.get(key);
       if (existing && (existing.pid !== null || socketOwner === null)) {
-        if (owner === undefined) seen.set(port, { ...existing, ...UNOWNED });
+        if (owner === undefined) seen.set(key, { ...existing, ...UNOWNED });
         continue;
       }
-      seen.set(port, {
-        host: "localhost",
+      seen.set(key, {
+        host,
         port,
-        url: `http://localhost:${port}`,
+        url: `http://${host}:${port}`,
         processName: socketOwner?.processName ?? null,
         pid: socketOwner?.pid ?? null,
         ...(existing ? UNOWNED : (owner ?? UNOWNED)),
