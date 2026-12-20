@@ -3,23 +3,23 @@ import { speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { mSource, msg, useGT, useMessages } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import { MicIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useState, type PointerEvent } from "react";
+import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
 import { VOICE_ERROR_LABELS, VoiceInputErrorPill } from "./VoiceInputErrorPill";
-import { VoiceLevelLine } from "./VoiceLevelLine";
-import { VOICE_LEVEL_PILL_METER, VOICE_LEVEL_PILL_SURFACE, VoiceInputPill } from "./VoiceInputPill";
+import { VoiceLevelMeter } from "./VoiceLevelMeter";
+import { VoiceInputPill } from "./VoiceInputPill";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { cn } from "~/lib/utils";
 import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechInput";
 import {
-  SILENT_LEVEL_HISTORY,
   useRetainedVoiceInputSession,
   useVoiceInputSessionSnapshot,
 } from "~/speech/voiceInputSession";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 type DownloadProgress = { downloaded: number; total: number } | null;
 
@@ -100,7 +100,7 @@ type SpeechControlsProps = {
  * The one dictation control: a mic that becomes Stop while it records and a spinner while
  * dictation starts or the transcript is on its way. It never moves or grows.
  */
-export function ComposerSpeechButton(props: SpeechControlsProps) {
+function ComposerSpeechButton(props: SpeechControlsProps) {
   const gt = useGT();
   const m = useMessages();
   const { phase } = props.state;
@@ -232,6 +232,8 @@ const formatRecordingClock = (elapsedMs: number) => {
 
 type ComposerVoiceStatusControlProps = SpeechControlsProps & {
   ownerKey: string;
+  /** Draws the compact single-channel level meter inside the recording capsule (for plain textareas with text). */
+  showMeter?: boolean | undefined;
   setupError?: string | null | undefined;
   canRetry?: boolean | undefined;
   onCancel(): void;
@@ -240,8 +242,8 @@ type ComposerVoiceStatusControlProps = SpeechControlsProps & {
 };
 
 /**
- * Main composer voice control: fused timer + Stop capsule while recording, quiet spinner with
- * flat hover tooltips while busy, and flat mic-anchored status popovers for errors and silence.
+ * Shared voice control: fused dot + optional meter + timer + Stop capsule while recording,
+ * quiet spinner with flat hover tooltips while busy, and flat mic-anchored status popovers.
  */
 export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProps) {
   const gt = useGT();
@@ -253,6 +255,7 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
   const heardNothing = useQuietNoSpeech(props.state, props.onCancel);
   const { phase } = props.state;
   const download = props.rawAudio ? null : (props.download ?? null);
+  const compact = props.size === "compact";
   const hasSetupError = phase === "idle" && Boolean(props.setupError);
   const hasError = phase === "error" && !heardNothing;
   const recording = phase === "recording";
@@ -274,9 +277,23 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
     return (
       <div
         data-slot="voice-recording-capsule"
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-transparent ps-2.5 pe-0.5 text-foreground sm:h-7"
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-transparent pe-0.5 text-foreground",
+          compact ? "h-7 ps-2 sm:h-6" : "h-8 ps-2.5 sm:h-7",
+        )}
       >
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-recording-dot" />
+        {props.showMeter ? (
+          <VoiceLevelMeter
+            size="capsule"
+            live
+            levelSource={
+              owns && session
+                ? { subscribe: session.subscribeLevel, getHistory: session.getLevelHistory }
+                : null
+            }
+          />
+        ) : null}
         {startedAt !== null ? (
           <span
             aria-hidden
@@ -360,9 +377,10 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
   const errorText = hasSetupError
     ? props.setupError
     : hasError
-      ? props.state.errorCode
-        ? m(VOICE_ERROR_LABELS[props.state.errorCode])
-        : gt`Voice input failed`
+      ? props.state.error ||
+        (props.state.errorCode
+          ? m(VOICE_ERROR_LABELS[props.state.errorCode])
+          : gt`Voice input failed`)
       : null;
   const errorAction = hasSetupError
     ? {
@@ -410,16 +428,28 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
     </span>
   );
 
+  const micButton = (
+    <Button
+      type="button"
+      size={compact ? "icon-xs-pill" : "icon-sm-pill"}
+      variant={hasError || hasSetupError ? "ghost-destructive" : busy ? "secondary" : "ghost"}
+      aria-label={controlLabel}
+      aria-busy={busy ? true : undefined}
+      aria-disabled={busy ? true : undefined}
+      disabled={idle && props.disabled}
+      onPointerDown={keepFocus}
+      onPointerEnter={idle ? props.onPrewarm : undefined}
+      onFocus={idle ? props.onPrewarm : undefined}
+      onClick={() => {
+        if (idle && !props.disabled) props.onStart();
+      }}
+      className="shrink-0"
+    />
+  );
+
   return (
     <div className="relative inline-flex shrink-0 items-center">
-      {heardNothing ? (
-        <div
-          role="status"
-          className="pointer-events-none absolute end-0 bottom-full z-20 mb-2 rounded-md border bg-popover px-2 py-1 text-xs leading-snug whitespace-nowrap text-muted-foreground"
-        >
-          {gt`No speech heard`}
-        </div>
-      ) : errorText ? (
+      {!heardNothing && errorText ? (
         <div
           role="status"
           className="absolute end-0 bottom-full z-20 mb-2 flex w-max max-w-72 items-center gap-2 rounded-md border border-destructive/32 bg-popover px-2.5 py-1.5 text-xs leading-snug text-destructive"
@@ -448,116 +478,37 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
           </button>
         </div>
       ) : null}
-      <SharedTooltipTrigger
-        variant="flat"
-        disabled={Boolean(heardNothing || errorText)}
-        render={
-          <Button
-            type="button"
-            size="icon-sm-pill"
-            variant={hasError || hasSetupError ? "ghost-destructive" : busy ? "secondary" : "ghost"}
-            aria-label={controlLabel}
-            aria-busy={busy ? true : undefined}
-            aria-disabled={busy ? true : undefined}
-            disabled={idle && props.disabled}
-            onPointerDown={keepFocus}
-            onPointerEnter={idle ? props.onPrewarm : undefined}
-            onFocus={idle ? props.onPrewarm : undefined}
-            onClick={() => {
-              if (idle && !props.disabled) props.onStart();
-            }}
-            className="shrink-0"
-          />
-        }
-        label={tooltipContent}
-      >
-        {icon}
-      </SharedTooltipTrigger>
-    </div>
-  );
-}
-
-/**
- * While a draft records, a full row of level bars stands in for its text, led by a red dot and the
- * elapsed time. It subscribes to the level and the clock itself, so the editor around it does not
- * re-render many times a second.
- */
-export function ComposerDictationLevel(props: {
-  ownerKey: string;
-  live: boolean;
-  /**
-   * `row` fills an empty draft; `pill` is the capsule's meter that floats above the editor.
-   * `compact` shares the controls row.
-   */
-  size?: "row" | "pill" | "compact";
-}) {
-  const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
-  const { target, recordingStartedAt } = useVoiceInputSessionSnapshot(session);
-  const owns = session !== null && target?.ownerKey === props.ownerKey;
-  // After Stop the session forgets the start, but the clock holds the length that was recorded.
-  const [startedAt, setStartedAt] = useState(recordingStartedAt);
-  if (recordingStartedAt !== null && recordingStartedAt !== startedAt) {
-    setStartedAt(recordingStartedAt);
-  }
-  const ticking = props.live && recordingStartedAt !== null;
-  const row = (props.size ?? "row") === "row";
-  // After Stop the bars and the time hold still, dimmed, until the transcript takes their place.
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-2",
-        row ? "w-full" : props.size === "compact" ? "min-w-6 flex-1" : "shrink-0",
-        !props.live && "opacity-50",
-      )}
-    >
-      {owns && startedAt !== null ? (
-        <span
-          aria-hidden
-          className={cn(
-            "flex shrink-0 items-center text-foreground tabular-nums",
-            row ? "gap-1.5 text-sm" : "gap-1.5 text-xs",
-          )}
+      {heardNothing ? (
+        <Tooltip open>
+          <TooltipTrigger render={micButton}>{icon}</TooltipTrigger>
+          <TooltipPopup
+            variant="flat"
+            side="top"
+            align="center"
+            sideOffset={8}
+            showArrow
+            instantPosition
+          >
+            <span role="status" className="whitespace-nowrap text-muted-foreground">
+              {gt`No speech heard`}
+            </span>
+          </TooltipPopup>
+        </Tooltip>
+      ) : (
+        <SharedTooltipTrigger
+          variant="flat"
+          disabled={Boolean(errorText)}
+          render={micButton}
+          label={tooltipContent}
         >
-          <span
-            className={cn(
-              "block size-1.5 rounded-full",
-              ticking ? "bg-destructive" : "bg-muted-foreground",
-            )}
-          />
-          <span ref={tickTextContent((now) => formatRecordingClock(now - startedAt), ticking)} />
-        </span>
-      ) : null}
-      <VoiceLevelLine
-        subscribe={owns ? session.subscribeLevel : undefined}
-        history={session?.getLevelHistory() ?? SILENT_LEVEL_HISTORY}
-        fadeEdges={props.size === "pill" ? "symmetric" : true}
-        className={cn(
-          "text-foreground",
-          props.size === "pill"
-            ? cn(VOICE_LEVEL_PILL_METER, "mx-0.5 w-48")
-            : props.size === "compact"
-              ? "h-5 min-w-6 flex-1"
-              : "h-8 min-w-0 flex-1",
-        )}
-      />
+          {icon}
+        </SharedTooltipTrigger>
+      )}
     </div>
   );
 }
 
-export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
-  return (
-    <div
-      className={cn(
-        VOICE_LEVEL_PILL_SURFACE,
-        "flex h-8 items-center rounded-full px-0.75",
-        // Rises into place from the composer below it.
-        "origin-bottom transition-[opacity,translate,scale] duration-260 ease-out starting:translate-y-[3px] starting:scale-94 starting:opacity-0 motion-reduce:transition-none",
-      )}
-    >
-      <ComposerDictationLevel size="pill" ownerKey={props.ownerKey} live={props.live} />
-    </div>
-  );
-}
+export { formatRecordingClock };
 
 /**
  * Silence is not a failure: its note is quiet and clears itself. True while `state` is that note,

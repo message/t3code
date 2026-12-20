@@ -157,6 +157,7 @@ function TooltipPopup({
   sideOffset = 4,
   side = "top",
   variant = "default",
+  showArrow = false,
   anchor,
   instantPosition = false,
   children,
@@ -167,6 +168,7 @@ function TooltipPopup({
   side?: TooltipPrimitive.Positioner.Props["side"];
   sideOffset?: TooltipPrimitive.Positioner.Props["sideOffset"];
   variant?: TooltipVariant;
+  showArrow?: boolean;
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
   /** Move to a new anchor at once rather than sliding from the previous one. */
   instantPosition?: boolean;
@@ -183,7 +185,7 @@ function TooltipPopup({
       >
         <TooltipPrimitive.Popup
           className={cn(
-            "relative flex origin-(--transform-origin) rounded-md text-popover-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            "group/popup relative flex origin-(--transform-origin) rounded-md text-popover-foreground text-xs transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
             variant === "flat"
               ? "border bg-popover before:hidden shadow-none"
               : variant === "glass"
@@ -207,6 +209,22 @@ function TooltipPopup({
               children
             )}
           </div>
+          {showArrow ? (
+            <TooltipPrimitive.Arrow
+              aria-hidden="true"
+              className={cn(
+                "z-10 data-[side=bottom]:-top-1 data-[side=left]:-right-1 data-[side=right]:-left-1 data-[side=top]:-bottom-1",
+              )}
+            >
+              <span
+                className={cn(
+                  "block size-2 rotate-45 bg-popover",
+                  variant !== "glass" &&
+                    "border-border group-data-[side=bottom]/popup:border-t group-data-[side=bottom]/popup:border-l group-data-[side=left]/popup:border-t group-data-[side=left]/popup:border-r group-data-[side=right]/popup:border-b group-data-[side=right]/popup:border-l group-data-[side=top]/popup:border-r group-data-[side=top]/popup:border-b",
+                )}
+              />
+            </TooltipPrimitive.Arrow>
+          ) : null}
         </TooltipPrimitive.Popup>
       </TooltipPositioner>
     </TooltipPrimitive.Portal>

@@ -107,7 +107,6 @@ type SessionKey = {
 const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0, levels: 0, preview: null };
 /** More levels than any meter draws at once, newest last. */
 const VOICE_LEVEL_HISTORY = 512;
-export const SILENT_LEVEL_HISTORY: Float32Array = new Float32Array(VOICE_LEVEL_HISTORY);
 
 function cleanupContext({ text, selection }: DraftInput): DraftInput {
   const limit = 1_024;

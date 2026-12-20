@@ -143,6 +143,7 @@ type HoldPress = {
   modifiers: string[];
   startedAt: number;
   mode: "auto" | "hold" | "toggle";
+  cancelled?: boolean;
   starting: Promise<void>;
   recording: ReturnType<SpeechActions["bindRecording"]>;
 };
@@ -158,6 +159,7 @@ function releaseHold(event: KeyboardEvent | null) {
   if (event && (event.code || event.key) !== press.code && !press.modifiers.includes(event.key))
     return;
   endHold();
+  if (press.cancelled) return;
   if (shouldFinishDictationOnRelease(press.mode, performance.now() - press.startedAt)) {
     void press.starting.then(() => {
       if (holdGeneration === press.generation) return press.recording.stop();
@@ -166,7 +168,20 @@ function releaseHold(event: KeyboardEvent | null) {
 }
 const releaseHoldOnBlur = () => releaseHold(null);
 
+function swallowHeldSpace(event: KeyboardEvent) {
+  const press = held;
+  if (!press || press.code !== "Space" || event.code !== "Space") return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+export function isSpaceHoldActive(): boolean {
+  return held !== null && held.code === "Space";
+}
+
 function endHold() {
+  held?.view.removeEventListener("keydown", swallowHeldSpace, true);
   held?.view.removeEventListener("keyup", releaseHold, true);
   held?.view.removeEventListener("blur", releaseHoldOnBlur);
   held = null;
@@ -176,9 +191,16 @@ function endHold() {
 // hook's handlers, so the copy would read null once endHold() ran.
 function cancelHold() {
   const press = held;
-  endHold();
+  if (!press) return;
   holdGeneration += 1;
-  press?.recording.cancel();
+  if (press.code === "Space") {
+    if (press.cancelled) return;
+    press.cancelled = true;
+    press.recording.cancel();
+    return;
+  }
+  endHold();
+  press.recording.cancel();
 }
 
 function spaceHoldEditor(
@@ -189,13 +211,14 @@ function spaceHoldEditor(
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
   if (field) return event.target === field.current ? field.current : null;
   return isElementOfAnyWindow(event.target) && !event.target.closest("[data-dictation-marker]")
-    ? event.target.closest('[data-testid="composer-editor"]')
+    ? event.target.closest("[data-dictation-editor]")
     : null;
 }
 
 function beginHold(press: HoldPress) {
   endHold();
   held = press;
+  press.view.addEventListener("keydown", swallowHeldSpace, true);
   press.view.addEventListener("keyup", releaseHold, true);
   press.view.addEventListener("blur", releaseHoldOnBlur);
 }
@@ -248,7 +271,8 @@ export function useDictationShortcut(input: ShortcutInput) {
       ) {
         // Switching routes can unmount the composer while its recording stays in the global pill.
         const recording =
-          held !== null || (speech.state.phase !== "idle" && speech.state.phase !== "error")
+          (held !== null && !held.cancelled) ||
+          (speech.state.phase !== "idle" && speech.state.phase !== "error")
             ? speech
             : backgroundVoiceInput();
         if (!recording) return;

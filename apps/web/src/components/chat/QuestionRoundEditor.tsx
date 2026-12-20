@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { VoiceDraftSnapshot } from "@t3tools/client-runtime/voice-input";
 import { ComposerTextDirectionExtension } from "@t3tools/client-runtime/composer-editor/text-direction";
 import { ComposerMarkdownSourceExtension } from "@t3tools/client-runtime/composer-editor/markdown-source";
 import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
@@ -27,6 +28,13 @@ import { cn } from "~/lib/utils";
 import { useDictationShortcut } from "~/speech/useDictationShortcut";
 import { useEnvironmentSpeechInput } from "~/speech/useEnvironmentSpeechInput";
 import type { TextFieldSpeech } from "~/speech/useTextFieldSpeech";
+import {
+  ComposerDictationCaretExtension,
+  DictationCaretPluginKey,
+  type ComposerDictationMarker,
+} from "./dictationCaretExtension";
+import type { VoiceLevelSource } from "./VoiceLevelMeter";
+
 import { primaryServerKeybindingsAtom } from "~/state/server";
 
 const SURROUND_CLOSE: Record<string, string> = {
@@ -70,6 +78,7 @@ const ROUND_EDITOR_EXTENSIONS = [
   ComposerBoldExtension,
   ComposerStrikeExtension,
   ComposerCodeExtension,
+  ComposerDictationCaretExtension,
 ];
 
 function contentFromMarkdown(value: string) {
@@ -152,6 +161,9 @@ export function QuestionRoundEditor({
   disabled = false,
   readOnly = false,
   autoFocus = false,
+  dictationMarker = null,
+  voiceLevelSource = null,
+  transcriptDraft,
   handleRef,
   onChange,
   onSubmit,
@@ -163,6 +175,9 @@ export function QuestionRoundEditor({
   readonly disabled?: boolean;
   readonly readOnly?: boolean;
   readonly autoFocus?: boolean;
+  readonly dictationMarker?: ComposerDictationMarker | null | undefined;
+  readonly voiceLevelSource?: VoiceLevelSource | null | undefined;
+  readonly transcriptDraft?: VoiceDraftSnapshot | undefined;
   readonly handleRef: RefObject<QuestionRoundEditorHandle | null>;
   readonly onChange: (value: string) => void;
   readonly onSubmit: () => void;
@@ -185,13 +200,14 @@ export function QuestionRoundEditor({
     editorProps: {
       attributes: {
         class:
-          "composer-tiptap block max-h-64 min-h-lh w-full overflow-y-auto px-3 py-1.5 text-base leading-normal whitespace-pre-wrap wrap-anywhere text-foreground outline-none sm:text-sm",
+          "composer-tiptap block max-h-64 min-h-lh w-full overflow-y-auto px-3 py-1.5 text-base leading-normal whitespace-pre-wrap wrap-anywhere text-foreground outline-none data-dictation-caret-hidden:caret-transparent sm:text-sm",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": ariaLabel,
         "aria-placeholder": placeholder,
         "data-composer-rich-text": "true",
         "data-composer-empty": String(value.length === 0),
+        "data-dictation-editor": "true",
         "data-testid": "question-round-editor",
       },
       handleKeyDown: (view, event) => {
@@ -279,6 +295,19 @@ export function QuestionRoundEditor({
     }
   }, [editor, editable, value]);
 
+  const { kind, label } = dictationMarker ?? {};
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the editor's decoration plugin what to draw at the caret
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const marker = kind && label ? { kind, label } : null;
+    editor.view.dispatch(
+      editor.state.tr.setMeta(
+        DictationCaretPluginKey,
+        marker ? { marker, draft: transcriptDraft, levelSource: voiceLevelSource } : null,
+      ),
+    );
+  }, [editor, kind, label, transcriptDraft, voiceLevelSource]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exposes the mounted editor instance to the speech dictation controller
   useEffect(() => {
     if (!editor) {
@@ -324,7 +353,7 @@ export function QuestionRoundEditor({
       )}
       data-slot="question-round-editor"
     >
-      {isEmpty && placeholder ? (
+      {isEmpty && !dictationMarker && placeholder ? (
         <span
           aria-hidden
           className="pointer-events-none absolute inset-x-3 top-1.5 truncate text-base leading-normal text-muted-foreground/70 select-none sm:text-sm"

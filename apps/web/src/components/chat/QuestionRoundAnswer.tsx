@@ -1,5 +1,5 @@
 import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useRef } from "react";
 
 import { TextFieldSpeechControls } from "~/speech/useTextFieldSpeech";
@@ -10,7 +10,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import { ComposerDictationLevel } from "./ComposerSpeechButton";
+import { resolveSpeechPresentation } from "./ComposerSpeechButton";
 import {
   QuestionRoundEditor,
   QuestionRoundSpeechField,
@@ -50,6 +50,7 @@ export function QuestionRoundAnswer({
   readonly onSend: (text: string) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const progress = useQuestionRoundStore(
     (state) => state.byMessageId[messageId] ?? EMPTY_ROUND_PROGRESS,
   );
@@ -250,6 +251,13 @@ export function QuestionRoundAnswer({
     >
       {(speech) => {
         const dictating = speech.blocksSubmission;
+        const markerLabel =
+          speech.state.phase === "recording"
+            ? resolveSpeechPresentation(speech.state, null, m).status
+            : null;
+        const dictationMarker = markerLabel
+          ? { kind: "recording" as const, label: markerLabel }
+          : null;
         return (
           <div className="space-y-2">
             {other > 0 ? (
@@ -275,6 +283,9 @@ export function QuestionRoundAnswer({
                   handleRef={editorHandleRef}
                   autoFocus
                   readOnly={speech.freezesEditor}
+                  dictationMarker={dictationMarker}
+                  voiceLevelSource={speech.levelSource}
+                  transcriptDraft={speech.transcriptDraft}
                   ariaLabel={gt`Your answer`}
                   placeholder={
                     options.length > 0
@@ -308,6 +319,9 @@ export function QuestionRoundAnswer({
                   handleRef={editorHandleRef}
                   autoFocus
                   readOnly={speech.freezesEditor}
+                  dictationMarker={dictationMarker}
+                  voiceLevelSource={speech.levelSource}
+                  transcriptDraft={speech.transcriptDraft}
                   ariaLabel={gt`Your answer`}
                   placeholder={suggestion}
                   value={draft}
@@ -322,18 +336,12 @@ export function QuestionRoundAnswer({
             </div>
             <div className="flex items-center justify-end gap-1.5">
               {editingField ? (
-                <>
-                  {speech.state.phase === "recording" || speech.state.phase === "transcribing" ? (
-                    <div className="flex w-28">
-                      <ComposerDictationLevel
-                        ownerKey={speech.ownerKey}
-                        live={speech.state.phase === "recording"}
-                        size="compact"
-                      />
-                    </div>
-                  ) : null}
-                  <TextFieldSpeechControls speech={speech} disabled={disabled} />
-                </>
+                <TextFieldSpeechControls
+                  speech={speech}
+                  disabled={disabled}
+                  size="default"
+                  inlineMeter
+                />
               ) : null}
               {draft === undefined ? (
                 <>

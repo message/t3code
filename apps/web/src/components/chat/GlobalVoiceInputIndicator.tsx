@@ -1,5 +1,6 @@
 import { useGT, useMessages } from "gt-react";
 import { cn } from "~/lib/utils";
+import { tickTextContent } from "~/lib/tickTextContent";
 import { textDirection } from "~/textDirection";
 
 import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
@@ -12,10 +13,15 @@ import {
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
-import { resolveSpeechPresentation, StopGlyph, useQuietNoSpeech } from "./ComposerSpeechButton";
+import {
+  formatRecordingClock,
+  resolveSpeechPresentation,
+  StopGlyph,
+  useQuietNoSpeech,
+} from "./ComposerSpeechButton";
 import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
-import { VOICE_LEVEL_PILL_METER, VOICE_LEVEL_PILL_SURFACE } from "./VoiceInputPill";
-import { VoiceLevelLine } from "./VoiceLevelLine";
+import { VOICE_LEVEL_PILL_SURFACE } from "./VoiceInputPill";
+import { VoiceLevelMeter } from "./VoiceLevelMeter";
 
 /**
  * Keeps the chosen destination's dictation alive across navigation and, while the draft it
@@ -25,7 +31,7 @@ export function GlobalVoiceInputIndicator({ hidden = false }: { hidden?: boolean
   const gt = useGT();
   const m = useMessages();
   const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
-  const { state, target } = useVoiceInputSessionSnapshot(session);
+  const { state, target, recordingStartedAt } = useVoiceInputSessionSnapshot(session);
   const presented = useVoiceOwnerPresented(target?.ownerKey ?? null);
   // The draft's own composer shows this note while it is on screen; off screen it shows here.
   const heardNothing = useQuietNoSpeech(
@@ -64,8 +70,8 @@ export function GlobalVoiceInputIndicator({ hidden = false }: { hidden?: boolean
             </span>
           </Button>
         ) : (
-          // The level is the whole face of the pill, drawn as the composer's but shorter, so it
-          // clears the header; the thread it records into is its tooltip.
+          // Compact single-channel meter + dot + elapsed clock, matching the composer's recording
+          // capsule; the thread it records into is its tooltip.
           <SharedTooltipTrigger
             render={
               <Button
@@ -80,12 +86,24 @@ export function GlobalVoiceInputIndicator({ hidden = false }: { hidden?: boolean
             label={threadLabel}
           >
             <span className="sr-only">{threadLabel}</span>
-            <VoiceLevelLine
-              subscribe={session.subscribeLevel}
-              history={session.getLevelHistory()}
-              fadeEdges="symmetric"
-              className={cn(VOICE_LEVEL_PILL_METER, "w-28 text-foreground")}
+            {recording ? (
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-recording-dot" />
+            ) : null}
+            <VoiceLevelMeter
+              size="capsule"
+              live={recording}
+              levelSource={{
+                subscribe: session.subscribeLevel,
+                getHistory: session.getLevelHistory,
+              }}
             />
+            {recording && recordingStartedAt !== null ? (
+              <span
+                aria-hidden
+                className="text-xs leading-none tabular-nums"
+                ref={tickTextContent((now) => formatRecordingClock(now - recordingStartedAt), true)}
+              />
+            ) : null}
           </SharedTooltipTrigger>
         )}
         {heardNothing ? (
@@ -116,7 +134,7 @@ export function GlobalVoiceInputIndicator({ hidden = false }: { hidden?: boolean
             }
             label={gt`Stop voice input`}
           >
-            <StopGlyph />
+            <StopGlyph className="text-foreground" />
           </SharedTooltipTrigger>
         ) : (
           <span

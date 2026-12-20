@@ -239,6 +239,12 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         roles: ["horizontalRule"],
       },
       {
+        id: "voice-meter",
+        label: msg("Voice meter"),
+        role: "voiceMeter",
+        roles: ["voiceMeter"],
+      },
+      {
         id: "text-selection",
         label: msg("Selection background"),
         role: "selectionBackground",
