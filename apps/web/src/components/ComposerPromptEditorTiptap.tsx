@@ -4,10 +4,7 @@ import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
-import {
-  resolveTranscriptInsertionRange,
-  type VoiceDraftSnapshot,
-} from "@t3tools/client-runtime/voice-input";
+import { type VoiceDraftSnapshot } from "@t3tools/client-runtime/voice-input";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import {
   Extension,
@@ -1101,146 +1098,14 @@ function chipSelectionDecorations({ doc, selection }: EditorState): DecorationSe
   return DecorationSet.create(doc, decorations);
 }
 
-export type VoiceLevelSource = {
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly getHistory: () => Float32Array;
-};
+import {
+  ComposerDictationCaretExtension,
+  DictationCaretPluginKey,
+  type ComposerDictationMarker,
+} from "./chat/dictationCaretExtension";
+import type { VoiceLevelSource } from "./chat/VoiceLevelMeter";
 
-export type ComposerDictationMarker = {
-  kind: "recording";
-  label: string;
-};
-
-type DictationMarkerPlacement = {
-  marker: ComposerDictationMarker;
-  draft: VoiceDraftSnapshot | undefined;
-  levelSource: VoiceLevelSource | null;
-};
-
-type DictationCaretState = (DictationMarkerPlacement & { position: number | null }) | null;
-
-const DictationCaretPluginKey = new PluginKey<DictationCaretState>("composer-dictation-caret");
-
-const dictationMarkerCleanups = new WeakMap<globalThis.Node, () => void>();
-const CARET_MIN_SCALE = 0.12;
-const CARET_FLOOR_DB = -55;
-const CARET_CEILING_DB = -12;
-const CARET_QUIET_COLOR = "color-mix(in srgb, var(--secondary-foreground) 38%, var(--secondary))";
-
-function dictationMarkerDom(
-  view: EditorView,
-  marker: ComposerDictationMarker,
-  levelSource: VoiceLevelSource | null,
-) {
-  const doc = view.dom.ownerDocument;
-  const win = doc.defaultView;
-  const root = doc.createElement("span");
-  root.dataset.dictationMarker = marker.kind;
-  root.setAttribute("role", "status");
-  root.className =
-    "ms-1.5 inline-flex h-[18px] w-1.5 shrink-0 items-end align-text-bottom select-none";
-
-  const track = doc.createElement("span");
-  track.setAttribute("aria-hidden", "true");
-  track.className = "flex h-full w-full items-end overflow-hidden rounded-[2px] bg-foreground/11";
-
-  const fill = doc.createElement("span");
-  fill.className = "block h-full w-full origin-bottom rounded-[1.5px]";
-  fill.style.transform = `scaleY(${CARET_MIN_SCALE})`;
-  fill.style.backgroundColor = CARET_QUIET_COLOR;
-  track.append(fill);
-
-  const label = doc.createElement("span");
-  label.className = "sr-only";
-  label.textContent = marker.label;
-
-  root.append(track, label);
-
-  if (levelSource) {
-    const prefersReducedMotion =
-      win?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
-    // A short ease fills the gap between the 20 Hz meter ticks without leaving a tail.
-    if (!prefersReducedMotion) {
-      fill.style.transition = "transform 70ms ease-out, background-color 70ms linear";
-    }
-    const draw = () => {
-      const history = levelSource.getHistory();
-      // The worklet reports RMS x 4. Reading it in dB, as a hardware meter does, keeps the few dB
-      // the browser's auto gain overshoots by in the first seconds from clipping the bar.
-      const rms = Math.max(0, history[history.length - 1] ?? 0) / 4;
-      const db = rms > 0 ? 20 * Math.log10(rms) : -Infinity;
-      const level = Math.min(
-        1,
-        Math.max(0, (db - CARET_FLOOR_DB) / (CARET_CEILING_DB - CARET_FLOOR_DB)),
-      );
-      fill.style.backgroundColor = `color-mix(in srgb, var(--primary) ${Math.round(level * 100)}%, ${CARET_QUIET_COLOR})`;
-      if (prefersReducedMotion) {
-        fill.style.transform = "scaleY(0.55)";
-        fill.style.opacity = String(0.4 + level * 0.6);
-      } else {
-        fill.style.transform = `scaleY(${(CARET_MIN_SCALE + level * (1 - CARET_MIN_SCALE)).toFixed(3)})`;
-        fill.style.opacity = "1";
-      }
-    };
-    draw();
-    const unsubscribe = levelSource.subscribe(draw);
-    dictationMarkerCleanups.set(root, unsubscribe);
-  }
-  return root;
-}
-
-const ComposerDictationCaretExtension = Extension.create({
-  name: "composer-dictation-caret",
-  addProseMirrorPlugins() {
-    return [
-      new Plugin<DictationCaretState>({
-        key: DictationCaretPluginKey,
-        state: {
-          init: () => null,
-          apply: (tr, previous) => {
-            const next: DictationMarkerPlacement | null | undefined =
-              tr.getMeta(DictationCaretPluginKey);
-            if (next === undefined && !tr.docChanged) return previous;
-            const placement = next === undefined ? previous : next;
-            if (!placement) return null;
-            const { draft } = placement;
-            if (!draft) return { ...placement, position: null };
-            const map = serializeEditorDoc(tr.doc);
-            const { end } = resolveTranscriptInsertionRange(draft, map.value);
-            return { ...placement, position: flatToPm(map, markdownToFlat(map, end)) };
-          },
-        },
-        props: {
-          decorations: (state) => {
-            const placement = DictationCaretPluginKey.getState(state);
-            const marker = placement?.marker;
-            return placement && marker
-              ? DecorationSet.create(state.doc, [
-                  Decoration.widget(
-                    placement.position ?? state.selection.to,
-                    (view) => dictationMarkerDom(view, marker, placement.levelSource),
-                    {
-                      key: JSON.stringify([
-                        marker.kind,
-                        marker.label,
-                        Boolean(placement.levelSource),
-                      ]),
-                      ignoreSelection: true,
-                      stopEvent: () => true,
-                      destroy: (node) => {
-                        dictationMarkerCleanups.get(node)?.();
-                        dictationMarkerCleanups.delete(node);
-                      },
-                    },
-                  ),
-                ])
-              : DecorationSet.empty;
-          },
-        },
-      }),
-    ];
-  },
-});
+export type { ComposerDictationMarker, VoiceLevelSource };
 
 type TiptapEditor = NonNullable<ReturnType<typeof useEditor>>;
 
@@ -1689,10 +1554,11 @@ function ComposerPromptEditorTiptapInner(
     // Two relaxed lines are a fractional height; rounded up so the composer, and the banners
     // stacked above it, sit on whole pixels where icons and text render crisp and aligned.
     class: cn(
-      "composer-tiptap -m-1 block max-h-52 min-h-[round(up,calc(2lh+--spacing(2)),1px)] overflow-y-auto p-1 whitespace-pre-wrap wrap-break-word bg-transparent leading-relaxed text-foreground focus:outline-none data-idle-caret:[caret-animation:manual]",
+      "composer-tiptap -m-1 block max-h-52 min-h-[round(up,calc(2lh+--spacing(2)),1px)] overflow-y-auto p-1 whitespace-pre-wrap wrap-break-word bg-transparent leading-relaxed text-foreground focus:outline-none data-idle-caret:[caret-animation:manual] data-dictation-caret-hidden:caret-transparent",
       className,
     ),
     "data-testid": "composer-editor",
+    "data-dictation-editor": "true",
     "data-composer-empty": String(isEmpty),
     "data-composer-rich-text": richText ? "true" : "false",
     role: "textbox",

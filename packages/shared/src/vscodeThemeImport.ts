@@ -471,6 +471,7 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     gitReference: inlineCode,
     quote: solidOver(canvas, "textBlockQuote.border") ?? textHex,
     horizontalRule: themeColorWithAlpha(textHex, 0.14),
+    voiceMeter: themeColorWithAlpha(textHex, 0.78),
     ...(selectionBackground && {
       selectionBackground: themeColorWithAlpha(toHex(selectionBackground), selectionBackground.a),
     }),

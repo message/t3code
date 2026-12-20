@@ -106,6 +106,7 @@ export function themeColorToHex(value: string): string | null {
 
 const DEFAULT_SELECTION_ALPHA = 0.32;
 const DEFAULT_HORIZONTAL_RULE_ALPHA = 0.14;
+const DEFAULT_VOICE_METER_ALPHA = 0.78;
 
 /** `color` at `alpha`, so a role that overlays the sidebar follows the text color that drives it. */
 export function themeColorWithAlpha(color: string, alpha: number): string {
@@ -220,6 +221,7 @@ export function withLegacyRoleDefaults(
     quote: overrides.quote ?? text,
     horizontalRule:
       overrides.horizontalRule ?? themeColorWithAlpha(text, DEFAULT_HORIZONTAL_RULE_ALPHA),
+    voiceMeter: overrides.voiceMeter ?? themeColorWithAlpha(text, DEFAULT_VOICE_METER_ALPHA),
     settingsNavIcon: overrides.settingsNavIcon ?? colors.sidebarForeground,
     ...sidebarSectionRoles(colors.sidebarForeground),
     ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
@@ -251,6 +253,8 @@ export function withFileOverrides(
     gitReference: overrides.gitReference ?? overrides.fileLink ?? derived.inlineCode,
     horizontalRule:
       overrides.horizontalRule ?? themeColorWithAlpha(derived.text, DEFAULT_HORIZONTAL_RULE_ALPHA),
+    voiceMeter:
+      overrides.voiceMeter ?? themeColorWithAlpha(derived.text, DEFAULT_VOICE_METER_ALPHA),
     settingsNavIcon: overrides.settingsNavIcon ?? derived.sidebarForeground,
     ...sidebarSectionRoles(derived.sidebarForeground),
     ...(overrides.sidebarSectionRule && { sidebarSectionRule: overrides.sidebarSectionRule }),
@@ -635,6 +639,7 @@ export function createVividThemeColors(
       themeRgbToThemeColor(textRgb),
       DEFAULT_HORIZONTAL_RULE_ALPHA,
     ),
+    voiceMeter: themeColorWithAlpha(themeRgbToThemeColor(textRgb), DEFAULT_VOICE_METER_ALPHA),
     searchMatchBackground: themeRgbToThemeColor(searchMatch),
     searchMatchForeground: themeRgbToThemeColor(readableThemeForeground(searchMatch)),
     searchMatchActiveBackground: themeRgbToThemeColor(searchMatchActive),
@@ -797,6 +802,9 @@ export function updateThemeColorFamily(
           DEFAULT_HORIZONTAL_RULE_ALPHA,
         ) && {
           horizontalRule: themeColorWithAlpha(normalized, DEFAULT_HORIZONTAL_RULE_ALPHA),
+        }),
+        ...(isForegroundAtAlpha(colors.voiceMeter, colors.text, DEFAULT_VOICE_METER_ALPHA) && {
+          voiceMeter: themeColorWithAlpha(normalized, DEFAULT_VOICE_METER_ALPHA),
         }),
         selectionForeground:
           colors.selectionForeground === colors.text ? normalized : colors.selectionForeground,

@@ -6,7 +6,11 @@ import { act, fakeTimers, render } from "../../test/render";
 import { ComposerStashMenu } from "../components/chat/ComposerStashMenu";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { useDictationSubmissionShortcut } from "./useDictationSubmissionShortcut";
-import { useDictationShortcut, type DictationKeyHandlers } from "./useDictationShortcut";
+import {
+  isSpaceHoldActive,
+  useDictationShortcut,
+  type DictationKeyHandlers,
+} from "./useDictationShortcut";
 
 const settings = vi.hoisted(() => ({ mode: "hold" as "hold" | "auto" | "toggle" }));
 vi.mock("../hooks/useSettings", () => ({ useClientSettings: () => settings.mode }));
@@ -325,7 +329,7 @@ it("records while Space is held in the draft, and a tap or a focus change record
   await using screen = await render(
     <form ref={formRef}>
       <Probe speech={speech} spaceTarget={formRef} />
-      <div data-testid="composer-editor" contentEditable role="textbox" aria-label="Message" />
+      <div data-dictation-editor="true" contentEditable role="textbox" aria-label="Message" />
     </form>,
   );
   const editor = screen.getByRole("textbox", { name: "Message" }).element();
@@ -373,6 +377,45 @@ it("records while Space is held in the draft, and a tap or a focus change record
   space("keydown");
   space("keyup");
   expect(editor.textContent).toMatch(/^\s$/);
+
+  // Esc cancels the recording, while repeating Space on document.body stays swallowed until keyup.
+  editor.textContent = "";
+  expect(space("keydown")).toBe(false);
+  vi.runAllTimers();
+  expect(isSpaceHoldActive()).toBe(true);
+  expect(
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: " ",
+        code: "Space",
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      }),
+    ),
+  ).toBe(false);
+  expect(
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    ),
+  ).toBe(false);
+  expect(speech.cancel).toHaveBeenCalledOnce();
+  expect(isSpaceHoldActive()).toBe(true);
+  expect(
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: " ",
+        code: "Space",
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      }),
+    ),
+  ).toBe(false);
+  space("keyup");
+  expect(isSpaceHoldActive()).toBe(false);
+  expect(speech.stop).toHaveBeenCalledOnce();
+  expect(speech.start).toHaveBeenCalledTimes(4);
 });
 
 it("records while Space is held in a plain textarea, and a tap or a filled draft still types", async () => {

@@ -18,6 +18,7 @@ import {
 } from "../../lib/terminalCloseShortcut";
 import { getTerminalFocusOwner, type TerminalFocusOwner } from "../../lib/terminalFocus";
 import type { ComposerHandleRef } from "../../composerHandleContext";
+import { isSpaceHoldActive } from "../../speech/useDictationShortcut";
 import { isRightPanelShortcutBlockedByContextMenu } from "../../shortcuts/rightPanelShortcuts";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { setThreadFindSelection } from "./threadFindStore";
@@ -233,7 +234,12 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return cachedShortcutContext;
     };
 
-    if (!inSideChatPane && shouldTypeToFocusComposer(event)) {
+    // A frozen editor can drop focus to document.body while Space is still held for dictation.
+    if (
+      !inSideChatPane &&
+      !(event.code === "Space" && isSpaceHoldActive()) &&
+      shouldTypeToFocusComposer(event)
+    ) {
       const shortcutContext = getShortcutContext();
       const claimsCiteSelection =
         (event.view?.document ?? document).querySelector(
