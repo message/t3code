@@ -157,7 +157,7 @@ function ResponseCard({
         className={citationCardClassName}
       >
         <CitationCardTitle icon={icon}>{title}</CitationCardTitle>
-        {citation.markdown ? (
+        {citation.markdown && citation.markdown !== citation.text ? (
           <QuoteMarkdown markdown={citation.markdown} dir={textDirection(citation.text)} />
         ) : (
           <span

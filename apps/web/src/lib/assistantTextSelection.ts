@@ -68,6 +68,8 @@ export function captureAssistantMediaCitation(
       end: text.length,
       prefix: "",
       suffix: "",
+      // Markdown equal to the text marks a media quote: a text quote omits such a copy.
+      markdown: text,
     },
     sourceAnchor: { source, range, viewport },
   };
@@ -298,10 +300,8 @@ export function resolveAssistantCitationRange(
   selector: AssistantTextSelector & { markdown?: string | undefined },
 ): Range | null {
   if (excludedAncestor(root) !== null) return null;
-  // A quoted image or video has no text; its element carries the quoted Markdown. A quote of
-  // the same Markdown written as text has formatting or text around it.
-  const { markdown, prefix, suffix } = selector;
-  if (selector.text.startsWith("![") && !markdown && !prefix && !suffix) {
+  // A quoted image or video has no text; its element carries the quoted Markdown.
+  if (selector.markdown === selector.text && selector.text.startsWith("![")) {
     const media = [...root.querySelectorAll("[data-markdown-copy]")].find(
       (element) => element.getAttribute("data-markdown-copy") === selector.text,
     );
