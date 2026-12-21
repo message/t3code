@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import {
+  assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
@@ -44,6 +45,13 @@ function readProviderContext(expanded: string): unknown {
 }
 
 describe("assistant citation references", () => {
+  it("names a cited image by its alt text, or its file name without one", () => {
+    const label = (text: string) => assistantCitationLabel({ ...citation, text });
+    expect(label('![Menu \\[dark\\]](/tmp/shot.png "title")')).toBe("Menu [dark]");
+    expect(label("![](</tmp/my shots/menu.png>)")).toBe("menu.png");
+    expect(label("See ![a](b.png) here")).toBe("See ![a](b.png) here");
+  });
+
   it("preserves legacy v1 link bytes without adding a comment", () => {
     expect(parseAssistantCitationHref(legacyHref)).toStrictEqual(legacyCitation);
     expect(formatAssistantCitationHref(legacyCitation)).toBe(legacyHref);

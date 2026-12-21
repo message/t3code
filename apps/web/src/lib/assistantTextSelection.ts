@@ -1,4 +1,11 @@
-import { ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH,
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+  type AssistantCitation,
+} from "@t3tools/contracts";
 
 import {
   chatMarkdownClipboardPayload,
@@ -28,6 +35,45 @@ export type AssistantCitationSourceAnchor = {
   /** Screen rect for selections inside an opaque-origin iframe where host ranges have no text rects. */
   rect?: DOMRect;
 };
+
+/**
+ * Quotes a rendered image or video of a response by its Markdown source, which is what the
+ * provider needs to tell which one is meant. Null outside a response.
+ */
+export function captureAssistantMediaCitation(
+  element: Element,
+): { citation: AssistantCitation; sourceAnchor: AssistantCitationSourceAnchor } | null {
+  const media = element.closest<HTMLElement>("[data-markdown-copy]");
+  const source = media?.closest<HTMLElement>("[data-assistant-citation-source]");
+  const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
+  const text = media?.dataset.markdownCopy;
+  const {
+    assistantCitationSource: messageId,
+    assistantCitationEnvironment: environmentId,
+    assistantCitationThread: threadId,
+  } = source?.dataset ?? {};
+  if (!media || !source || !viewport || !messageId || !environmentId || !threadId) return null;
+  // An inline data: image can outgrow a citation.
+  if (!text?.startsWith("![") || text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) return null;
+  const range = source.ownerDocument.createRange();
+  range.selectNode(media);
+  return {
+    citation: {
+      version: 1,
+      environmentId: EnvironmentId.make(environmentId),
+      threadId: ThreadId.make(threadId),
+      messageId: MessageId.make(messageId),
+      text,
+      start: 0,
+      end: text.length,
+      prefix: "",
+      suffix: "",
+      // Markdown equal to the text marks a media quote: a text quote omits such a copy.
+      markdown: text,
+    },
+    sourceAnchor: { source, range, viewport },
+  };
+}
 
 export function findAssistantCitationSourceAnchor(
   document: Document,
@@ -251,9 +297,20 @@ function rawTextOffset(text: string, normalizedOffset: number): number {
 
 export function resolveAssistantCitationRange(
   root: HTMLElement,
-  selector: AssistantTextSelector,
+  selector: AssistantTextSelector & { markdown?: string | undefined },
 ): Range | null {
   if (excludedAncestor(root) !== null) return null;
+  // A quoted image or video has no text; its element carries the quoted Markdown.
+  if (selector.markdown === selector.text && selector.text.startsWith("![")) {
+    const media = [...root.querySelectorAll("[data-markdown-copy]")].find(
+      (element) => element.getAttribute("data-markdown-copy") === selector.text,
+    );
+    if (media) {
+      const range = root.ownerDocument.createRange();
+      range.selectNode(media);
+      return range;
+    }
+  }
   const stream = readAssistantText(root);
   const match = findAssistantCitationText(stream.text, selector);
   if (match === null) return null;

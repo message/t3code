@@ -46,4 +46,8 @@ Most V2 rows carry a `payload_json` that must decode against the schemas in `pac
 
 Direct projection writes are appropriate for ephemeral visual states, edge-case counts, long titles, long timelines, and similar UI fixtures. They do not create a coherent event history. Leave the event log (`orchestration_events`) unchanged, and do not use direct projection writes to claim backend business behavior works.
 
+A message's text is stored twice, in `..._messages` and `..._turn_items`; the timeline renders the turn item, so change both. A browser that has opened the thread keeps serving its cached copy: delete the `t3code:connection-runtime` IndexedDB database and reload to see a direct write.
+
+For an image that renders in a seeded reply, link an `http` URL the dev server serves (`<web origin>/apple-touch-icon.png`): a workspace file path showed "Image unavailable" in the preview browser (cause not established).
+
 Use the app's commands or APIs for behavior tests. Use `node apps/server/src/bin.ts auth ...` for auth state rather than editing `auth_pairing_links` or `auth_sessions`.
