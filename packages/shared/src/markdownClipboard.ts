@@ -606,7 +606,8 @@ function serializeNode(node: Node, inTableCell: boolean, following: string): str
     return `${BLOCK_GUARD}${"#".repeat(Number(headingLevel))} ${content}\n\n`;
   }
 
-  switch (element.tagName) {
+  // A chat paragraph that holds a quote card is a <div>, but copies as a paragraph.
+  switch (element.hasAttribute("data-paragraph") ? "P" : element.tagName) {
     case "BR":
       return "\n";
     case "HR":
@@ -1406,7 +1407,7 @@ function cloneWithListMarkers(range: Range, container: Element): void {
 }
 
 export function chatMarkdownClipboardPayload(
-  selection: Selection,
+  selection: Pick<Selection, "rangeCount" | "getRangeAt">,
 ): MarkdownClipboardPayload | null {
   const texts: string[] = [];
   const htmls: string[] = [];

@@ -144,6 +144,7 @@ export const THEME_CSS_HOOKS = [
   { selector: '[data-message-role="user"]', styles: "user message row" },
   { selector: "[data-user-message-bubble]", styles: "user message bubble" },
   { selector: '[data-message-role="assistant"]', styles: "assistant message row" },
+  { selector: "[data-quote-card]", styles: "quoted response or file card in a user message" },
   { selector: ".chat-markdown", styles: "assistant text" },
   { selector: ".chat-markdown-codeblock", styles: "code block" },
   { selector: "[data-chat-composer-form]", styles: "composer" },

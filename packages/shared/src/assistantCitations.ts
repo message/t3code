@@ -2,6 +2,7 @@ import {
   ASSISTANT_CITATION_CONTEXT_LENGTH,
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   ASSISTANT_CITATION_MAX_ID_LENGTH,
+  ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   AssistantCitation,
 } from "@t3tools/contracts";
@@ -21,6 +22,7 @@ export const MAX_CITATION_HREF_LENGTH =
   9 *
     (ASSISTANT_CITATION_MAX_TEXT_LENGTH +
       ASSISTANT_CITATION_MAX_COMMENT_LENGTH +
+      ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH +
       3 * ASSISTANT_CITATION_MAX_ID_LENGTH +
       2 * ASSISTANT_CITATION_CONTEXT_LENGTH) +
   1_000;
@@ -57,6 +59,7 @@ export function formatAssistantCitationHref(citation: AssistantCitation): string
     prefix: citation.prefix,
     suffix: citation.suffix,
   });
+  if (citation.markdown !== undefined) query.set("markdown", citation.markdown);
   if (citation.comment !== undefined) query.set("comment", citation.comment);
   return `${CITATION_HREF_PREFIX}${path}?${query}`;
 }
@@ -82,8 +85,10 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
     }
     const requiredKeys = ["text", "start", "end", "prefix", "suffix"];
     const comment = url.searchParams.get("comment");
+    const markdown = url.searchParams.get("markdown");
     if (
-      url.searchParams.size !== requiredKeys.length + (comment === null ? 0 : 1) ||
+      url.searchParams.size !==
+        requiredKeys.length + Number(comment !== null) + Number(markdown !== null) ||
       requiredKeys.some((key) => url.searchParams.getAll(key).length !== 1)
     ) {
       return null;
@@ -102,6 +107,7 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
         end: Number(end),
         prefix: url.searchParams.get("prefix"),
         suffix: url.searchParams.get("suffix"),
+        ...(markdown === null ? {} : { markdown }),
         ...(comment === null ? {} : { comment }),
       }),
     );
@@ -164,7 +170,9 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
     if (!id) {
       id = `assistant-quote-${citations.length + 1}`;
       idsBySource.set(match.source, id);
-      citations.push({ id, citation: match.citation });
+      // The formatted copy is for the card; it would only repeat the text here.
+      const { markdown: _markdown, ...citation } = match.citation;
+      citations.push({ id, citation });
     }
     text += `${prompt.slice(cursor, match.start)}[${id}]`;
     cursor = match.end;

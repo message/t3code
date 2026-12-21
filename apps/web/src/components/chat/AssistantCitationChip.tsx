@@ -6,7 +6,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { PencilIcon, QuoteIcon } from "lucide-react";
+import { PencilIcon, QuoteIcon, ReplyIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -36,6 +36,7 @@ import {
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { QuoteMarkdown } from "./QuoteMarkdown";
 import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
@@ -94,15 +95,19 @@ function resolveCommentAnchorRect({
   return new DOMRect(left, rect.top, right - left, rect.height);
 }
 
-const flat = (text: string) => text.replace(/\s+/g, " ");
+// Blank lines between blocks would use up the card's three lines.
+const previewText = (text: string) => text.replace(/\n\s*\n/g, "\n").trim();
 
 export const citationCardClassName =
-  "block min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50";
+  "block min-w-0 rounded-lg border bg-background px-3 py-2 text-start text-sm text-foreground! no-underline! wrap-break-word hover:border-foreground/25 focus-visible:outline-2 focus-visible:outline-ring";
 
-export function CitationCardTitle({ children }: { children: ReactNode }) {
+export function CitationCardTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
-      {children}
+    <span className="flex items-center gap-1.5 text-xs text-muted-foreground *:[svg]:size-3 *:[svg]:shrink-0">
+      {icon}
+      <span className="min-w-0 truncate" dir="auto">
+        {children}
+      </span>
     </span>
   );
 }
@@ -116,8 +121,8 @@ function ResponseCard({
   copyMarkdown,
   cardCopyMarkdown = copyMarkdown,
   label,
+  icon,
   title,
-  preview,
   comment,
   leading,
   trailing,
@@ -126,8 +131,8 @@ function ResponseCard({
   copyMarkdown: string;
   cardCopyMarkdown?: string;
   label: string;
-  title?: string | undefined;
-  preview: ReactNode;
+  icon: ReactNode;
+  title: string;
   comment?: string | undefined;
   leading: boolean;
   trailing: boolean;
@@ -145,14 +150,22 @@ function ResponseCard({
         data-markdown-copy={cardCopyMarkdown}
         // The response is findable in its own message; here it is clamped and mostly hidden.
         data-thread-find-ignore
+        data-quote-card
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
         className={citationCardClassName}
       >
-        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
-        <span className="line-clamp-2" dir={textDirection(citation.text)}>
-          {preview}
-        </span>
+        <CitationCardTitle icon={icon}>{title}</CitationCardTitle>
+        {citation.markdown ? (
+          <QuoteMarkdown markdown={citation.markdown} dir={textDirection(citation.text)} />
+        ) : (
+          <span
+            className="mt-0.5 line-clamp-3 whitespace-pre-line"
+            dir={textDirection(citation.text)}
+          >
+            {previewText(citation.text)}
+          </span>
+        )}
       </Link>
       {comment ? (
         <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
@@ -163,7 +176,7 @@ function ResponseCard({
   );
 }
 
-/** A passage quoted from a response, with its surrounding context and the user's comment. */
+/** A passage quoted from a response, with the user's comment. */
 export function AssistantCitationEmbed({
   citation,
   leading,
@@ -174,7 +187,6 @@ export function AssistantCitationEmbed({
   trailing: boolean;
 }) {
   const gt = useGT();
-  const wholeResponse = citation.prefix === "" && citation.suffix === "";
   const { comment, ...quoted } = citation;
   return (
     <ResponseCard
@@ -182,22 +194,11 @@ export function AssistantCitationEmbed({
       copyMarkdown={serializeAssistantCitation(citation)}
       cardCopyMarkdown={serializeAssistantCitation(quoted)}
       label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
+      icon={<QuoteIcon aria-hidden="true" />}
+      title={gt`Quoted from response`}
       comment={comment}
       leading={leading}
       trailing={trailing}
-      preview={
-        wholeResponse ? (
-          flat(citation.text)
-        ) : (
-          <>
-            {citation.prefix ? `…${flat(citation.prefix)}` : null}
-            <mark className="rounded-sm bg-foreground/12 px-0.5 text-foreground">
-              {flat(citation.text)}
-            </mark>
-            {citation.suffix ? `${flat(citation.suffix)}…` : null}
-          </>
-        )
-      }
     />
   );
 }
@@ -220,8 +221,10 @@ export function ResponseReplyCard({
       citation={record.citation}
       copyMarkdown={copyMarkdown}
       label={gt`Go to the response this replies to: ${{ label: record.label }}`}
-      title={record.subagents?.map((subagent) => subagent.title).join(", ")}
-      preview={flat(record.citation.text)}
+      icon={<ReplyIcon aria-hidden="true" />}
+      title={
+        record.subagents?.map((subagent) => subagent.title).join(", ") || gt`Reply to response`
+      }
       leading={leading}
       trailing={trailing}
     />

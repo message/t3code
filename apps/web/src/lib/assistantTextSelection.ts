@@ -1,6 +1,11 @@
-import { type AssistantCitation } from "@t3tools/contracts";
+import { ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH, type AssistantCitation } from "@t3tools/contracts";
 
-import { MARKDOWN_CHROME_SELECTOR, mathWrapperOf } from "@t3tools/shared/markdownClipboard";
+import {
+  chatMarkdownClipboardPayload,
+  MARKDOWN_CHROME_SELECTOR,
+  mathWrapperOf,
+  serializeCodeBlockToMarkdown,
+} from "@t3tools/shared/markdownClipboard";
 
 export {
   createAssistantTextSelector,
@@ -137,6 +142,36 @@ function selectedTextBoundary(range: Range, node: Node, last: boolean): Text | n
   return null;
 }
 
+type AssistantQuote = AssistantTextSelector & { markdown?: string };
+
+/** `markdown` for a quote of `text`, unless it would show nothing the text does not. */
+function quoteFormatting(text: string, markdown: string): { markdown?: string } {
+  return markdown.replace(/\n{2,}/g, "\n") === text ||
+    markdown.length > ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH
+    ? {}
+    : { markdown };
+}
+
+/** The formatting of a captured selection, read from the rendered response. */
+export function assistantQuoteFormatting(text: string, range: Range): { markdown?: string } {
+  return quoteFormatting(text, rangeMarkdown(range));
+}
+
+function rangeMarkdown(range: Range): string {
+  const common = range.commonAncestorContainer;
+  const code = (isText(common) ? common.parentElement : (common as Element))?.closest("pre, code");
+  if (!code) {
+    return (
+      chatMarkdownClipboardPayload({ rangeCount: 1, getRangeAt: () => range })?.text ??
+      range.toString()
+    );
+  }
+  // A range inside code copies as its bare text, which would not show as code.
+  const source = range.toString();
+  if (code.closest("pre")) return serializeCodeBlockToMarkdown(source, null);
+  return source.includes("`") ? source : `\`${source}\``;
+}
+
 export function captureAssistantTextSelection(
   viewport: HTMLElement,
   selection: Selection | null,
@@ -184,13 +219,18 @@ const RESPONSE_OPENING_LENGTH = 300;
 export function captureAssistantMessageOpening(
   source: HTMLElement | null,
   fallbackText: string,
-): AssistantTextSelector | null {
+): AssistantQuote | null {
   const rendered = source ? readAssistantText(source).text : "";
   const text = rendered.trim() ? rendered : fallbackText;
   const rawStart = text.length - text.trimStart().length;
   let rawEnd = Math.min(text.trimEnd().length, rawStart + RESPONSE_OPENING_LENGTH);
   if (splitsSurrogatePair(text, rawEnd)) rawEnd -= 1;
-  return createAssistantTextSelector(text, rawStart, rawEnd);
+  const selector = createAssistantTextSelector(text, rawStart, rawEnd);
+  if (selector === null) return null;
+  // The response's own source; a cut syntax at the end is past what the card shows.
+  let markdown = fallbackText.trim().slice(0, RESPONSE_OPENING_LENGTH);
+  if (splitsSurrogatePair(fallbackText.trim(), markdown.length)) markdown = markdown.slice(0, -1);
+  return { ...selector, ...quoteFormatting(selector.text, markdown) };
 }
 
 function rawTextOffset(text: string, normalizedOffset: number): number {
