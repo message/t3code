@@ -295,12 +295,13 @@ function rawTextOffset(text: string, normalizedOffset: number): number {
 
 export function resolveAssistantCitationRange(
   root: HTMLElement,
-  selector: AssistantTextSelector,
+  selector: AssistantTextSelector & { markdown?: string | undefined },
 ): Range | null {
   if (excludedAncestor(root) !== null) return null;
   // A quoted image or video has no text; its element carries the quoted Markdown. A quote of
-  // the same Markdown written as text has text around it.
-  if (selector.text.startsWith("![") && !selector.prefix && !selector.suffix) {
+  // the same Markdown written as text has formatting or text around it.
+  const { markdown, prefix, suffix } = selector;
+  if (selector.text.startsWith("![") && !markdown && !prefix && !suffix) {
     const media = [...root.querySelectorAll("[data-markdown-copy]")].find(
       (element) => element.getAttribute("data-markdown-copy") === selector.text,
     );
