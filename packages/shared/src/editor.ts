@@ -164,10 +164,12 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
         candidates.push(
           ...(jetbrains || editor.id === "zed"
             ? [path.join(contents, "MacOS", editor.id === "zed" ? "cli" : command)]
-            : [
-                path.join(contents, "Resources/app/bin", command),
-                path.join(contents, "Resources/app/bin/code"),
-              ]),
+            : editor.id === "sublime"
+              ? [path.join(contents, "SharedSupport/bin", command)]
+              : [
+                  path.join(contents, "Resources/app/bin", command),
+                  path.join(contents, "Resources/app/bin/code"),
+                ]),
         );
       }
     }
@@ -213,6 +215,7 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
           path.join(root, name, "bin", `${command}.cmd`),
           path.join(root, name, "bin/code.cmd"),
         );
+        if (editor.id === "sublime") candidates.push(path.join(root, name, "subl.exe"));
         if (editor.id === "zed") {
           candidates.push(
             path.join(root, name, "bin", "zed.exe"),
