@@ -116,8 +116,21 @@ export function parseAssistantCitationHref(href: string): AssistantCitation | nu
   }
 }
 
+const MEDIA_MARKDOWN = /^!\[((?:\\.|[^\]\\])*)\]\((.+)\)$/;
+
+/** The name of an image or video quoted as a whole: its alt text, or else its file name. */
+export function citedMediaName(text: string): string | null {
+  const [, alt, target] = MEDIA_MARKDOWN.exec(text) ?? [];
+  if (target === undefined) return null;
+  const path = target.replace(/\s+"(?:\\.|[^"\\])*"$/, "").replace(/^<|>$/g, "");
+  return alt?.replace(/\\(.)/g, "$1") || path.split(/[/\\]/).at(-1) || null;
+}
+
 export function assistantCitationLabel(citation: AssistantCitation): string {
-  const preview = (citation.comment?.trim() || citation.text).replace(/\s+/g, " ");
+  const preview = (
+    citation.comment?.trim() ||
+    (citedMediaName(citation.text) ?? citation.text)
+  ).replace(/\s+/g, " ");
   if (preview.length <= 64) return preview;
   let end = 64;
   const previous = preview.charCodeAt(end - 1);

@@ -14,6 +14,7 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import {
   AuthFilesystemReadScope,
   type AssetResource,
+  type AssistantCitation,
   type ContextMenuItem,
   type EnvironmentId,
   sessionGrantsScope,
@@ -22,9 +23,13 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useMessages, msg } from "gt-react";
-import { useRef, useState, type ReactElement } from "react";
+import { createContext, use, useRef, useState, type ReactElement } from "react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import {
+  captureAssistantMediaCitation,
+  type AssistantCitationSourceAnchor,
+} from "../../lib/assistantTextSelection";
 import { readLocalApi } from "../../localApi";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { assetEnvironment } from "../../state/assets";
@@ -46,6 +51,12 @@ export interface MediaActionSource {
   readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
   readonly onOpenFile?: () => void;
 }
+
+/** Set by a chat; media inside one of its responses offers "Cite". */
+export const CiteMediaContext = createContext<
+  | ((citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => unknown)
+  | undefined
+>(undefined);
 
 function mediaFileName(source: MediaActionSource): string {
   return (
@@ -148,12 +159,17 @@ export function MediaActions({
 }) {
   const m = useMessages();
   const { save, copyImage, canReadMedia, assertCanReadMedia } = useMediaActions(source);
+  const citeMedia = use(CiteMediaContext);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const menuOpen = useRef(false);
   const reference = source.reference;
   const tooltip = reference?.kind === "file" ? reference.path : (reference?.url ?? source.name);
 
-  const showMenu = async (position: { x: number; y: number }, menuSource: ContextMenuSource) => {
+  const showMenu = async (
+    element: Element,
+    position: { x: number; y: number },
+    menuSource: ContextMenuSource,
+  ) => {
     const api = readLocalApi();
     if (!api || menuOpen.current) return;
     menuOpen.current = true;
@@ -167,7 +183,14 @@ export function MediaActions({
         typeof navigator !== "undefined" &&
         Boolean(focusedClipboard()?.write) &&
         typeof ClipboardItem !== "undefined";
-      const items: ContextMenuItem<MediaActionId>[] = [];
+      const items: ContextMenuItem<MediaActionId | "cite">[] = [];
+      const cited = citeMedia ? captureAssistantMediaCitation(element) : null;
+      if (cited) {
+        items.push({
+          id: "cite",
+          label: m(msg({ context: "verb, button that quotes the selected text" })`Cite`),
+        });
+      }
       if (reference?.kind === "file") {
         items.push({ id: "copy-full-path", label: m(msg("Copy full path")) });
         if (reference.relativePath)
@@ -196,6 +219,8 @@ export function MediaActions({
 
       const action = await api.contextMenu.show(items, position, menuSource);
       if (!action) return;
+      // The chat reports why it cannot take a quote.
+      if (action === "cite") return cited && citeMedia?.(cited.citation, cited.sourceAnchor);
       failureTitle =
         action === "copy-full-path"
           ? m(msg("Could not copy full path"))
@@ -278,6 +303,7 @@ export function MediaActions({
           event.stopPropagation();
           const bounds = event.currentTarget.getBoundingClientRect();
           void showMenu(
+            event.currentTarget,
             event.clientX === 0 && event.clientY === 0
               ? { x: bounds.left, y: bounds.bottom }
               : { x: event.clientX, y: event.clientY },
@@ -293,7 +319,7 @@ export function MediaActions({
           event.preventDefault();
           event.stopPropagation();
           const bounds = event.currentTarget.getBoundingClientRect();
-          void showMenu({ x: bounds.left, y: bounds.bottom }, "keyboard");
+          void showMenu(event.currentTarget, { x: bounds.left, y: bounds.bottom }, "keyboard");
         }}
       />
       <TooltipPopup variant={reference?.kind === "file" ? "path" : "code"}>{tooltip}</TooltipPopup>

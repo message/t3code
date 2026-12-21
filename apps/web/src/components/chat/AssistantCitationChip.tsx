@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AssistantCitation, ResponseContextRecord } from "@t3tools/contracts";
 import {
   assistantCitationLabel,
+  citedMediaName,
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -163,7 +164,7 @@ function ResponseCard({
             className="mt-0.5 line-clamp-3 whitespace-pre-line"
             dir={textDirection(citation.text)}
           >
-            {previewText(citation.text)}
+            {previewText(citedMediaName(citation.text) ?? citation.text)}
           </span>
         )}
       </Link>
