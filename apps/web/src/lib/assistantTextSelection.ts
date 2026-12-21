@@ -298,8 +298,9 @@ export function resolveAssistantCitationRange(
   selector: AssistantTextSelector,
 ): Range | null {
   if (excludedAncestor(root) !== null) return null;
-  // A quoted image or video has no text; its element carries the quoted Markdown.
-  if (selector.text.startsWith("![")) {
+  // A quoted image or video has no text; its element carries the quoted Markdown. A quote of
+  // the same Markdown written as text has text around it.
+  if (selector.text.startsWith("![") && !selector.prefix && !selector.suffix) {
     const media = [...root.querySelectorAll("[data-markdown-copy]")].find(
       (element) => element.getAttribute("data-markdown-copy") === selector.text,
     );
