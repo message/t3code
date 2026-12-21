@@ -10,6 +10,7 @@ import {
   FinderIcon,
   type Icon,
   KiroIcon,
+  SublimeText,
   TraeIcon,
   VisualStudioCode,
   VisualStudioCodeInsiders,
@@ -73,6 +74,11 @@ export function editorIconOptions(platform: string): ReadonlyArray<EditorIconOpt
     {
       Icon: Zed,
       value: "zed",
+      kind: "brand",
+    },
+    {
+      Icon: SublimeText,
+      value: "sublime",
       kind: "brand",
     },
     {
