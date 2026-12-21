@@ -19,6 +19,7 @@ import {
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
+  assistantQuoteFormatting,
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
@@ -262,6 +263,7 @@ export function AssistantSelectionToolbar({
           ...threadRef,
           messageId: MessageId.make(messageId),
           ...captured.selector,
+          ...assistantQuoteFormatting(captured.selector.text, captured.range),
         },
         placement: {
           bounds: viewportRect,

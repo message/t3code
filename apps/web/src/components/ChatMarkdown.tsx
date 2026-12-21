@@ -1819,10 +1819,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
     }
     return <div {...props}>{children}</div>;
   },
-  p: function MarkdownParagraph({ node: _node, children, ...props }) {
+  p: function MarkdownParagraph({ node, children, ...props }) {
     const { skills, threadRef, environmentId, gitInlineContext } = use(ChatMarkdownRendererContext);
+    const holdsCard = node !== undefined && hastHoldsQuoteCard(node);
+    const Tag = holdsCard ? "div" : "p";
     return (
-      <p {...props}>
+      <Tag
+        {...props}
+        className={cn(props.className, holdsCard && "my-[0.65rem]")}
+        data-paragraph={holdsCard || undefined}
+      >
         {renderChatInlineMarkdownChildren(
           children,
           skills,
@@ -1830,7 +1836,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
           environmentId,
           gitInlineContext,
         )}
-      </p>
+      </Tag>
     );
   },
   blockquote: function MarkdownBlockquote({ node: _node, children, ...props }) {
@@ -2863,6 +2869,17 @@ function renderChatInlineMarkdownChildren(
 
 // Paragraphs and list items turn skill and model mentions in their text into chips, except in
 // code and links, as SkillInlineText does.
+// A quote card holds blocks, which a <p> may not, so its paragraph renders as a <div>.
+function hastHoldsQuoteCard(node: HastElement) {
+  return node.children.some((child) => {
+    const href = child.type === "element" ? child.properties.href : undefined;
+    return (
+      typeof href === "string" &&
+      Boolean(parseAssistantCitationHref(href) ?? parseComposerContextHref(href))
+    );
+  });
+}
+
 function hastTextHasChip(
   node: HastElement,
   skills: ReadonlyArray<ProviderMentionSkill>,
@@ -2943,6 +2960,10 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
           );
         }
         case "p":
+          return (
+            hastHoldsQuoteCard(node) ||
+            hastTextHasChip(node, skills, canLookupCommits, hasGitRepository)
+          );
         case "li":
         case "th":
         case "td":

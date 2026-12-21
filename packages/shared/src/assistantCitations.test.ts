@@ -91,6 +91,18 @@ describe("assistant citation references", () => {
     },
   );
 
+  it("keeps a quote's formatting in the message and out of the provider prompt", () => {
+    const formatted = { ...citation, markdown: "Use `clamp` **here**" };
+    const marker = serializeAssistantCitation(formatted);
+
+    expect(parseAssistantCitationHref(formatAssistantCitationHref(formatted))).toStrictEqual(
+      formatted,
+    );
+    expect(expandAssistantCitationsForProvider(marker)).toBe(
+      expandAssistantCitationsForProvider(serializeAssistantCitation(citation)),
+    );
+  });
+
   it("edits only the bound comment and trims only its outer whitespace", () => {
     const original = Object.freeze({ ...citation, comment: "Previous comment" });
     const comment = ' \n\tPlease keep "日本語".\n  Preserve indentation and `code`.\t ';

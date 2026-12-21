@@ -34,7 +34,7 @@ import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popov
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
-import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
+import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon, QuoteIcon } from "lucide-react";
 import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
@@ -99,10 +99,14 @@ function FileQuoteCard(props: {
         onPointerEnter={preloadUserMessageReviewCommentCard}
         onFocus={preloadUserMessageReviewCommentCard}
         render={
-          <button type="button" className={cn(citationCardClassName, "w-full cursor-pointer")} />
+          <button
+            type="button"
+            data-quote-card
+            className={cn(citationCardClassName, "w-full cursor-pointer")}
+          />
         }
       >
-        <CitationCardTitle>{props.label}</CitationCardTitle>
+        <CitationCardTitle icon={<QuoteIcon aria-hidden="true" />}>{props.label}</CitationCardTitle>
         <span
           dir="ltr"
           className={cn(fileToolResultGridClassName, "mt-0.5 text-left font-mono text-xs")}

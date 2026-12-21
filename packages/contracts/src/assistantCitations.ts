@@ -3,6 +3,8 @@ import { EnvironmentId, MessageId, NonNegativeInt, ThreadId } from "./baseSchema
 
 export const ASSISTANT_CITATION_MAX_TEXT_LENGTH = 8_000;
 export const ASSISTANT_CITATION_MAX_COMMENT_LENGTH = 8_000;
+// Syntax adds to the text; a quote past this stays plain.
+export const ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH = 16_000;
 export const ASSISTANT_CITATION_CONTEXT_LENGTH = 32;
 // Provider message IDs nest and re-encode their thread and turn IDs, so they outgrow a few hundred characters.
 export const ASSISTANT_CITATION_MAX_ID_LENGTH = 4_096;
@@ -16,6 +18,10 @@ export const AssistantCitation = Schema.Struct({
   text: Schema.String.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(ASSISTANT_CITATION_MAX_TEXT_LENGTH),
+  ),
+  /** `text` with its formatting, for display. Offsets and anchoring use `text`. */
+  markdown: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_MAX_MARKDOWN_LENGTH)),
   ),
   comment: Schema.optional(
     Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_MAX_COMMENT_LENGTH)),

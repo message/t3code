@@ -2133,6 +2133,19 @@ code {
   color: var(--contrast-foreground);
 }
 
+/* A quote card shows three lines, so blocks stack without spacing or their own type sizes. */
+.chat-markdown.citation-markdown
+  :is(p, ul, ol, li, blockquote, pre, table, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-size: inherit;
+}
+
+.chat-markdown.citation-markdown pre {
+  padding: 0.125rem 0.5rem;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+
 :is(.chat-markdown, .composer-tiptap) h1 {
   font-size: 1.25rem;
 }
@@ -2427,6 +2440,12 @@ code {
 
 .chat-markdown strong {
   font-weight: 700;
+}
+
+/* A quote card has the page's surface, not the message bubble's, so its code keeps the theme's colors. */
+.chat-markdown.user-message-markdown .citation-markdown :not(pre) > code {
+  background: var(--inline-code-background);
+  color: var(--inline-code);
 }
 
 .chat-markdown pre {
