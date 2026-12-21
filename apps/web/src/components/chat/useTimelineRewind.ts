@@ -185,10 +185,10 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 
-  const onForkFromRun = async (input: {
-    readonly sourceThreadId: ThreadId;
-    readonly runId: RunId;
-  }) => {
+  const onForkFromRun = async (
+    input: { readonly sourceThreadId: ThreadId; readonly runId: RunId },
+    newWorktree?: boolean,
+  ) => {
     if (!activeThread || activeEnvironmentUnavailable) return;
     const sourcePathname = (router.state.resolvedLocation ?? router.state.location).pathname;
     const targetThreadId = newThreadId();
@@ -200,6 +200,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         targetThreadId,
         runId: input.runId,
         title: m(msg`${{ title: activeThread.title }} fork`),
+        ...(newWorktree ? { newWorktree: true } : {}),
       },
     });
     if (result._tag === "Failure") {
@@ -231,7 +232,12 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       params: buildThreadRouteParams(targetThreadRef),
     });
   };
-  const onForkFromRunStable = useStableCallback(onForkFromRun);
+  const onForkFromRunStable = useStableCallback((source: Parameters<typeof onForkFromRun>[0]) =>
+    onForkFromRun(source),
+  );
+  const onForkIntoWorktreeFromRunStable = useStableCallback(
+    (source: Parameters<typeof onForkFromRun>[0]) => onForkFromRun(source, true),
+  );
   const onRevertTimelineTurn = (targetTurnCount: number, messageId: MessageId) => {
     void onRevertToTurnCountStable(targetTurnCount, messageId);
   };
@@ -239,6 +245,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   return {
     onConfirmRevertStable,
     onForkFromRunStable,
+    onForkIntoWorktreeFromRunStable,
     onRevertTimelineTurnStable,
   };
 }

@@ -394,6 +394,7 @@ const layerStartupDependencies = (options: {
     Layer.succeed(
       ThreadLaunch.ThreadLaunchService,
       ThreadLaunch.ThreadLaunchService.of({
+        fork: () => Effect.die("Unexpected thread fork"),
         launch:
           options.launchThread ??
           ((input) =>

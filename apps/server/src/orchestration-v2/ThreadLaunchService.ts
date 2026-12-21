@@ -8,9 +8,11 @@ import {
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   WORKTREE_SETUP_STAGE_ORDER,
   type ChatAttachment,
+  GitRefName,
   type MessageId,
   type ModelSelection,
   type OrchestrationV2Actor,
+  type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2WorkflowOrigin,
@@ -156,6 +158,7 @@ type PreparationInput = Pick<
   | "projectCheckStartedAt"
 > & {
   readonly reusedWorktree?: { readonly baseRef: string };
+  readonly requireRequestedBase?: boolean;
   /** Set when an agent asked for this run, with the thread it asked from if it has one. */
   readonly askedByAgent?: { readonly threadId: ThreadId | undefined };
 };
@@ -281,6 +284,15 @@ export class ThreadLaunchRepositoryUnusableError extends Schema.TaggedError<Thre
 export class ThreadLaunchService extends Context.Service<
   ThreadLaunchService,
   {
+    readonly fork: (
+      input: Extract<OrchestrationV2Command, { readonly type: "thread.fork" }>,
+      requesterThreadId?: ThreadId,
+    ) => Effect.Effect<
+      Orchestrator.OrchestratorV2DispatchResult,
+      | ThreadLaunchError
+      | Orchestrator.OrchestratorV2Error
+      | ThreadManagement.ThreadManagementProviderInstanceDisabledError
+    >;
     readonly launch: (
       input: ThreadLaunchInput,
     ) => Effect.Effect<
@@ -863,6 +875,18 @@ const make = Effect.gen(function* () {
           }
         }
         if (shouldFetch) yield* setupTracker.stageStatus(threadId, "fetch", "done");
+        if (
+          input.requireRequestedBase === true &&
+          input.workspaceStrategy.startFromOrigin === true &&
+          projectIsRepository &&
+          !fetchedBase
+        ) {
+          return yield* mapError(
+            input,
+            "provision-worktree",
+            threadId,
+          )(`No remote branch was found for ${requestedBaseRef}.`);
+        }
         // `:/text` bases are commit searches, not refs; `hasCommit` treats the appended
         // `^{commit}` as part of the pattern (same guard as checkWorktreeBase).
         const recordedBaseResolves =
@@ -877,6 +901,13 @@ const make = Effect.gen(function* () {
             })
             .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId))));
         if (!recordedBaseResolves) {
+          if (input.requireRequestedBase === true) {
+            return yield* mapError(
+              input,
+              "provision-worktree",
+              threadId,
+            )(`Could not resolve worktree base ${requestedBaseRef}.`);
+          }
           const remoteName =
             remote?.remoteName ??
             (yield* git
@@ -1552,6 +1583,111 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const fork: ThreadLaunchService["Service"]["fork"] = Effect.fn("ThreadLaunchService.fork")(
+    function* (command, requesterThreadId) {
+      if (!command.newWorktree) return yield* threads.dispatch(command);
+      const { sourceThreadId, targetThreadId, commandId } = command;
+      if (command.createdBy === "agent" && requesterThreadId === undefined) {
+        return yield* new Orchestrator.OrchestratorDispatchError({
+          commandId,
+          commandType: command.type,
+          cause: "Creating a worktree for an agent's fork requires a calling thread.",
+        });
+      }
+      const source = yield* threads
+        .getThreadRecords(sourceThreadId, [])
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new Orchestrator.OrchestratorProjectionError({ threadId: sourceThreadId, cause }),
+          ),
+        );
+      const { projectId } = source.thread;
+      const cwd = yield* projects.getById(projectId).pipe(
+        Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
+        Effect.orElseSucceed(() => undefined),
+      );
+      const failed = (cause: unknown) =>
+        new ThreadLaunchError({
+          operation: "provision-worktree",
+          commandId,
+          projectId,
+          threadId: targetThreadId,
+          cause,
+        });
+      const remoteName =
+        cwd === undefined
+          ? null
+          : yield* git.resolvePrimaryRemoteName(cwd).pipe(Effect.orElseSucceed(() => null));
+      let baseRef: string;
+      if (cwd !== undefined && remoteName !== null) {
+        const defaultBranchName = git
+          .resolveDefaultBranchName(cwd, remoteName)
+          .pipe(Effect.mapError(failed));
+        let defaultBranch = yield* defaultBranchName;
+        if (defaultBranch === null) {
+          // `git remote add` writes no `<remote>/HEAD`; fetching the remote does.
+          yield* Effect.interruptible(
+            git.fetchRemote({ cwd, remoteName }).pipe(Effect.mapError(failed)),
+          );
+          defaultBranch = yield* defaultBranchName;
+        }
+        if (defaultBranch === null) {
+          return yield* failed(`Could not find the default branch of remote ${remoteName}.`);
+        }
+        // Qualified, because a bare `main` would follow the local branch's upstream.
+        baseRef = `${remoteName}/${defaultBranch}`;
+      } else {
+        // Without a remote the fork starts from what the project has checked out.
+        const localBranch =
+          cwd === undefined
+            ? null
+            : yield* git.currentBranch(cwd).pipe(Effect.orElseSucceed(() => null));
+        baseRef = localBranch ?? "HEAD";
+      }
+      const workspaceStrategy = {
+        type: "worktree" as const,
+        baseRef: GitRefName.make(baseRef),
+        startFromOrigin: remoteName !== null,
+      };
+      const input = { commandId, projectId, workspaceStrategy };
+      yield* Effect.interruptible(
+        checkWorktreeBase(input).pipe(
+          Effect.mapError(mapError(input, "provision-worktree", targetThreadId)),
+        ),
+      );
+      const result = yield* threads.dispatch(command);
+      if (!(yield* reservePreparation(commandId))) return result;
+      yield* Effect.gen(function* () {
+        const target = yield* threads
+          .getThreadShell(targetThreadId)
+          .pipe(Effect.mapError(mapError(input, "update-thread", targetThreadId)));
+        if (target === null || target.worktreePath !== null || target.projectId !== projectId) {
+          return yield* releasePreparation(commandId);
+        }
+        const preparationId = result.replayed
+          ? CommandId.make(`${commandId}:resume:${yield* randomUuidV4}`)
+          : commandId;
+        yield* schedulePreparation(
+          {
+            ...input,
+            commandId: preparationId,
+            requireRequestedBase: true,
+            ...(target.linkOrigin === undefined ? {} : { linkOrigin: target.linkOrigin }),
+            ...(requesterThreadId !== undefined
+              ? { askedByAgent: { threadId: requesterThreadId } }
+              : {}),
+          },
+          targetThreadId,
+          null,
+          commandId,
+        );
+      }).pipe(Effect.onError(() => releasePreparation(commandId)));
+      return result;
+    },
+    Effect.uninterruptible,
+  );
+
   const launch: ThreadLaunchService["Service"]["launch"] = Effect.fn("ThreadLaunchService.launch")(
     function* (request) {
       // Scratch has no Git repository. Normalize before folder allocation so
@@ -2064,6 +2200,7 @@ const make = Effect.gen(function* () {
     });
 
   return ThreadLaunchService.of({
+    fork,
     launch,
     checkWorktreeBase,
     isNonGitProject,

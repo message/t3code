@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- runs before `vp i`, so only Node built-ins exist.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 const ENV_FILES = [".env", NodePath.join("infra", "relay", ".env")];
@@ -46,11 +47,34 @@ if (!projectRoot) {
   throw new Error("T3CODE_PROJECT_ROOT is not set. Run this through the t3.json setup action.");
 }
 
+const installCommand = "vp i --frozen-lockfile -- --yes";
+const missingVitePlus =
+  "Vite+ command vp was not found. Install Vite+ from https://vite.plus or add its bin directory to the PATH that T3 Code starts with.";
+// oxlint-disable-next-line t3code/no-global-process-runtime -- Runs before workspace dependencies are installed.
+const isWindows = NodeOS.platform() === "win32";
+const home = NodeOS.homedir();
+const dataHome = process.env.XDG_DATA_HOME || NodePath.join(home, ".local", "share");
+// T3 may start without the shell profile that adds Vite+'s installer directory to PATH.
+const pathKey = isWindows
+  ? (Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "Path")
+  : "PATH";
+const installEnv = {
+  ...process.env,
+  [pathKey]: [
+    process.env[pathKey],
+    NodePath.join(home, ".vite-plus", "bin"),
+    NodePath.join(dataHome, "vite-plus", "bin"),
+  ]
+    .filter(Boolean)
+    .join(NodePath.delimiter),
+};
+
 // Use the shell for Windows vp shims. Unattended installs need pnpm's confirmation
 // flag and closed stdin so other prompts fail. A stale lockfile must fail, not be rewritten.
 // Pipe output so the failure marker can keep its tail.
-const install = NodeChildProcess.spawn("vp i --frozen-lockfile -- --yes", {
+const install = NodeChildProcess.spawn(installCommand, {
   cwd: worktree,
+  env: installEnv,
   shell: true,
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -69,6 +93,10 @@ for (const [source, target] of [
 const installStatus = await new Promise<number | null>((resolve) => install.on("close", resolve));
 activeInstall = undefined;
 if (installStatus !== 0 || cancelSignal) {
+  if (!cancelSignal && (installStatus === 127 || (isWindows && installStatus === 9009))) {
+    process.stderr.write(`${missingVitePlus}\n`);
+    installOutput += `\n${missingVitePlus}\n`;
+  }
   failureDetail = cancelSignal
     ? `Cancelled by ${cancelSignal}.`
     : installOutput.trimEnd().split("\n").slice(-30).join("\n");

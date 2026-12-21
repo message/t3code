@@ -14535,5 +14535,7 @@
   "35191466396e93e0": ["+", ["percent"], "% agora"],
   "eb1790e015a8b351": ["+", ["percent"], "% Renova em instantes"],
   "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
-  "ef5c46f7749feec3": "O tema contém uma imagem inválida para o cabeçalho da barra lateral."
+  "ef5c46f7749feec3": "O tema contém uma imagem inválida para o cabeçalho da barra lateral.",
+  "5dbca2967bc4dac7": "Bifurcar em uma nova árvore de trabalho",
+  "0e86a1f42bfca046": "Bifurcar conversa"
 }

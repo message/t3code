@@ -14400,5 +14400,7 @@
   "35191466396e93e0": ["+", ["percent"], " % nu"],
   "eb1790e015a8b351": ["+", ["percent"], " % Återställs strax"],
   "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]],
-  "ef5c46f7749feec3": "Temat har en ogiltig bild för sidofältets sidhuvud."
+  "ef5c46f7749feec3": "Temat har en ogiltig bild för sidofältets sidhuvud.",
+  "5dbca2967bc4dac7": "Förgrena till ett nytt arbetsträd",
+  "0e86a1f42bfca046": "Förgrena konversationen"
 }

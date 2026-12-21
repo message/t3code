@@ -14314,5 +14314,7 @@
   "35191466396e93e0": ["+", ["percent"], "% now"],
   "eb1790e015a8b351": ["+", ["percent"], "% Resets momentarily"],
   "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
-  "ef5c46f7749feec3": "The theme has an invalid sidebar header image."
+  "ef5c46f7749feec3": "The theme has an invalid sidebar header image.",
+  "5dbca2967bc4dac7": "Fork into new worktree",
+  "0e86a1f42bfca046": "Fork conversation"
 }

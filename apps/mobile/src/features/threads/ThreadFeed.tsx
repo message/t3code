@@ -392,7 +392,7 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "../files/filePath";
-import { useForkFromRun } from "./useForkFromRun";
+import { useForkFromRun, useOffersForkWorktree } from "./useForkFromRun";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
 import { mediaLibraryKind } from "../../lib/saveToMediaLibrary";
@@ -580,6 +580,10 @@ function AssistantForkButton(props: {
   });
   const gt = useGT();
   const { fork, busy } = useForkFromRun(props.environmentId, props.sourceTitle);
+  const offersWorktree = useOffersForkWorktree(
+    props.environmentId,
+    props.projectedItem.sourceThreadId,
+  );
   const canFork = canForkProjectedAssistantItem({
     projectedItem: props.projectedItem,
     capabilities: support.providerSession?.capabilities,
@@ -588,14 +592,13 @@ function AssistantForkButton(props: {
 
   if (!canFork || runId === null) return null;
 
-  return (
+  const point = { sourceThreadId: props.projectedItem.sourceThreadId, runId };
+  const button = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={gt`Fork from this response`}
       disabled={busy}
-      onPress={() => {
-        fork({ sourceThreadId: props.projectedItem.sourceThreadId, runId });
-      }}
+      onPress={offersWorktree ? undefined : () => fork(point)}
       className="h-7 w-7 items-center justify-center disabled:opacity-40"
       style={
         Platform.OS === "android"
@@ -614,6 +617,19 @@ function AssistantForkButton(props: {
         />
       )}
     </Pressable>
+  );
+  if (!offersWorktree || busy) return button;
+
+  return (
+    <Menu
+      actions={[
+        { id: "here", title: gt`Fork conversation` },
+        { id: "worktree", title: gt`Fork into new worktree` },
+      ]}
+      onPressAction={({ nativeEvent }) => fork(point, nativeEvent.event === "worktree")}
+    >
+      {button}
+    </Menu>
   );
 }
 
