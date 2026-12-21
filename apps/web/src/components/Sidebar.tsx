@@ -2,7 +2,12 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  isProviderDriverKind,
+  type ProviderDriverKind,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   dropThreadContext,
@@ -1041,6 +1046,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const messages = useMessages();
   const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
   const excludedEnvironmentIds = new Set(excludedIds);
+  const selectedDrivers = useUiStateStore((store) => store.sidebarSelectedProviderDrivers);
+  const selectedProviderDrivers = new Set(selectedDrivers);
   const {
     environments,
     projects,
@@ -1262,10 +1269,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
-  const threads =
+  const environmentThreads =
     excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+  const providerDriverOf = (thread: EnvironmentThreadShell) => {
+    const entry = providerEntriesByEnvironment
+      .get(thread.environmentId)
+      ?.get(thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId);
+    // A removed instance has no entry; the session still names its driver.
+    const sessionDriver = thread.runtime?.providerName;
+    return entry?.driverKind ?? (isProviderDriverKind(sessionDriver) ? sessionDriver : null);
+  };
+  // A selected provider stays listed after its last thread goes, so it can be cleared.
+  const providerDrivers = [
+    ...new Set([
+      ...environmentThreads.flatMap((thread) => providerDriverOf(thread) ?? []),
+      ...selectedDrivers,
+    ]),
+  ].toSorted();
+  // ponytail: filtered on the client, so the Settled count still includes older threads of hidden
+  // providers that are not loaded yet; pass providers to the settled pages if that count matters.
+  const threads =
+    selectedProviderDrivers.size === 0
+      ? environmentThreads
+      : environmentThreads.filter((thread) => {
+          const driver = providerDriverOf(thread);
+          return driver === null || selectedProviderDrivers.has(driver);
+        });
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1311,7 +1342,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : undefined,
   });
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
-  const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
+  const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds, selectedDrivers]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
     const keys = filterSidebarProjectScopeKeysByEnvironment({
       groups: projectGroups,
@@ -1327,6 +1358,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       sidebarExcludedEnvironmentIds: [...next],
       sidebarProjectScopeKeys: [...keys],
     });
+  });
+  const changeProviderFilter = useStableCallback((next: ReadonlySet<ProviderDriverKind>) => {
+    clearSelection();
+    setSearchHighlightKey(null);
+    scrollSidebarToTop(sidebarContentRef.current);
+    useUiStateStore.setState({ sidebarSelectedProviderDrivers: [...next] });
   });
   const toggleProjectScopeKey = useStableCallback((key: string) =>
     setProjectScopeKeys(
@@ -3826,6 +3863,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   environments={environments}
                   excludedEnvironmentIds={excludedEnvironmentIds}
                   onChangeEnvironmentFilter={changeEnvironmentFilter}
+                  providerDrivers={providerDrivers}
+                  selectedProviderDrivers={selectedProviderDrivers}
+                  onChangeProviderFilter={changeProviderFilter}
                   scopeGroups={scopeGroups}
                   scopedProjectGroups={scopedProjectGroups}
                   projectScopeKeys={projectScopeKeys}
@@ -3836,7 +3876,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onSetProjectScopeKeys={setProjectScopeKeys}
                   onToggleProjectScopeKey={toggleProjectScopeKey}
                   onOpenProjectSettings={openProjectSettings}
-                  onOpenAddProject={openAddProjectCommandPalette}
                 />
               }
               onNewThread={handleNewThreadClick}
@@ -4038,6 +4077,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   >
                     <PlusIcon className="-mx-0.5 size-3" />
                     <T>Add project</T>
+                  </button>
+                </>
+              ) : environmentThreads.length > threads.length ? (
+                <>
+                  <span>
+                    <T>No threads from the selected providers</T>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => changeProviderFilter(new Set())}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                  >
+                    <T>Show all providers</T>
                   </button>
                 </>
               ) : scopedProjectGroups.length > 0 ? (

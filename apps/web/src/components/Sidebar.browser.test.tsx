@@ -20,6 +20,7 @@ import {
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   SourceControlProviderKind,
   RunId,
@@ -210,6 +211,61 @@ it("hides and restores an environment's threads and drafts from the project pick
   await page.getByRole("checkbox", { name: "All environments" }).click();
   await expect.element(remoteThread).toBeInTheDocument();
   await expect.element(draft).toBeInTheDocument();
+});
+
+it("narrows threads to the providers picked in the project picker rail", async () => {
+  using stack = new DisposableStack();
+  const ui = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState(ui, true));
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarSelectedProviderDrivers: [] });
+  const web = project("web");
+  const threadOn = (driver: string, index: number) => ({
+    ...threadShell(web.id, index),
+    runtime: {
+      status: "completed" as const,
+      activeRunId: null,
+      providerInstanceId: ProviderInstanceId.make(driver),
+      providerName: driver,
+      lastError: null,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  });
+  vi.mocked(useProjects).mockReturnValue([web]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    threadOn("claudeAgent", 0),
+    threadOn("codex", 1),
+  ]);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const claudeThread = screen.getByText("Thread 0").first();
+  const codexThread = screen.getByText("Thread 1").first();
+  await expect.element(codexThread).toBeInTheDocument();
+  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Claude").click();
+  await expect.element(codexThread).not.toBeInTheDocument();
+  await expect.element(claudeThread).toBeInTheDocument();
+  await button("Codex").click();
+  await expect.element(claudeThread).not.toBeInTheDocument();
+  await expect.element(codexThread).toBeInTheDocument();
+  // Shift adds the other one, which is everything, so the filter clears.
+  await button("Claude").click({ modifiers: ["Shift"] });
+  await expect.element(claudeThread).toBeInTheDocument();
+  await expect.element(button("All providers")).toHaveAttribute("aria-pressed", "true");
+  await button("Codex").click();
+  await button("Codex").click();
+  await expect.element(claudeThread).toBeInTheDocument();
+  // A provider that has no threads left leaves a way back.
+  useUiStateStore.setState({ sidebarSelectedProviderDrivers: [ProviderDriverKind.make("grok")] });
+  await userEvent.keyboard("{Escape}");
+  await screen.getByRole("button", { name: "Show all providers" }).click();
+  await expect.element(claudeThread).toBeInTheDocument();
 });
 
 // regression: #38623 unsent drafts are listed above threads but mod+1..9 skipped them
@@ -438,7 +494,7 @@ describe("sidebar render isolation", () => {
     expect(rowRenders() - beforeOpen, "opening Projects menu re-rendered thread rows").toBe(0);
 
     const mountedOnOpen = document.querySelectorAll('[data-slot="combobox-item"]');
-    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("122");
+    expect(mountedOnOpen[0]?.getAttribute("aria-setsize")).toBe("121");
     expect(requestedMenuProjectCwds().size).toBeLessThan(mountedOnOpen.length);
 
     // Highlight an early option via keyboard before manually scrolling far away;

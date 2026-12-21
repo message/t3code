@@ -6,6 +6,10 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 On web and desktop, open **Projects** beside Search. If you have multiple environments, expand **All environments** and uncheck the ones you want to hide. This also hides their drafts and search results. Check **All environments** to show everything again.
 
+Once your threads use more than one provider, the same menu shows their logos down its left edge. Click a logo to list only that provider's threads and search results, and Shift+click another to add it or remove it. To see everything again, choose the stacked icon at the top, or click the only selected logo. A thread counts under the provider it is using now. Unsent drafts stay visible.
+
+The menu only filters. To add a project, open the project name above a new thread, or run **Add project** from the command palette.
+
 The app remembers your choices on this device. New environments appear by default. If you hide the last environment that contains your selected project, the filter switches to **All projects**. If you uncheck every environment, the app remembers the project and restores it when you select an environment that contains it.
 
 ## Start a thread

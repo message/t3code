@@ -1233,8 +1233,6 @@ export function pullRequestMatchesSearchQuery(
   return normalizedQuery.split(" ").every((token) => haystack.includes(token));
 }
 
-export const ADD_PROJECT_SCOPE_ITEM_VALUE = "add-project";
-
 interface SidebarProjectScopeMenuState {
   readonly open: boolean;
   readonly query: string;
