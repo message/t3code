@@ -142,20 +142,16 @@ export function AssistantCitationCommentEditor({
   const saveShortcut = "↵";
   const sendShortcut = isMacPlatform(navigator.platform) ? "⌘↵" : "Ctrl+↵";
   const canSend = onSubmitAndSend !== undefined && !commentTooLong;
-  const submit = () => {
+  const submitWith = (send: (text: string) => boolean) => {
     speech.submitAfterDictation((text) => {
-      if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
-        onSubmit(text);
-      }
+      if (!mountedRef.current || text.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH) return;
+      // A saved comment closes the editor, and a dictation error left in it would resurface in the
+      // window-wide indicator.
+      if (send(text) && speech.state.phase === "error") speech.cancel();
     });
   };
-  const submitAndSend = () => {
-    speech.submitAfterDictation((text) => {
-      if (mountedRef.current && text.length <= ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
-        (onSubmitAndSend ?? onSubmit)(text);
-      }
-    });
-  };
+  const submit = () => submitWith(onSubmit);
+  const submitAndSend = () => submitWith(onSubmitAndSend ?? onSubmit);
 
   return (
     <div
@@ -225,7 +221,7 @@ export function AssistantCitationCommentEditor({
             <T>Discard your comment?</T>
           </p>
         ) : null}
-        <TextFieldSpeechControls speech={speech} />
+        <TextFieldSpeechControls speech={speech} errorInline />
         {/* Wrap as a pair so the recording pill never pushes Save alone onto a new row under Cancel. */}
         {confirmingDiscard ? (
           <div className="flex flex-wrap justify-end gap-2">

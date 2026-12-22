@@ -236,6 +236,8 @@ type ComposerVoiceStatusControlProps = SpeechControlsProps & {
   showMeter?: boolean | undefined;
   setupError?: string | null | undefined;
   canRetry?: boolean | undefined;
+  /** Lays the error out in the row instead of floating it over the field, for hosts that clip overflow. */
+  errorInline?: boolean | undefined;
   onCancel(): void;
   onSkipPostProcessing(): void;
   onCancelDownload(): void;
@@ -448,11 +450,19 @@ export function ComposerVoiceStatusControl(props: ComposerVoiceStatusControlProp
   );
 
   return (
-    <div className="relative inline-flex shrink-0 items-center">
+    <div
+      className={cn(
+        "relative inline-flex shrink-0 items-center",
+        props.errorInline && hasError && "max-w-full",
+      )}
+    >
       {!heardNothing && errorText ? (
         <div
           role="status"
-          className="absolute end-0 bottom-full z-20 mb-2 flex w-max max-w-72 items-center gap-2 rounded-md border border-destructive/32 bg-popover px-2.5 py-1.5 text-xs leading-snug text-destructive"
+          className={cn(
+            "flex w-max max-w-72 items-center gap-2 rounded-md border border-destructive/32 bg-popover px-2.5 py-1.5 text-xs leading-snug text-destructive",
+            props.errorInline ? "me-2 min-w-0" : "absolute end-0 bottom-full z-20 mb-2",
+          )}
         >
           <span className="min-w-0 wrap-break-word">{errorText}</span>
           {errorAction ? (

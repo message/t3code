@@ -508,4 +508,57 @@ describe("citation comment voice persistence across thread switches", () => {
     await finishEscaped("must not be written after escape");
     expect(storedPrompts["thread-keepalive"]).toBe(expectedSaved);
   });
+
+  it("drops a failed dictation when the comment editor is saved, instead of moving it to the global indicator", async () => {
+    using source = setup();
+    chooseAudioDestination({
+      kind: "environment",
+      environmentId: EnvironmentId.make("environment"),
+    });
+    const storedPrompts: Record<string, string> = {
+      "thread-a": `See ${serializeAssistantCitation(citation)} `,
+    };
+    const editorRef = createRef<ComposerPromptEditorHandle>();
+    await using _screen = await render(
+      <CitationVoiceHarness
+        activeThread="thread-a"
+        storedPrompts={storedPrompts}
+        editorRef={editorRef}
+      />,
+    );
+    await act(async () =>
+      editorRef.current?.requestCitationComment({
+        previousValue: "See ",
+        value: storedPrompts["thread-a"]!,
+        citationStart: "See ".length,
+        sourceAnchor: source.sourceAnchor,
+        insertedSpaces: { before: false, after: true },
+      }),
+    );
+    await typeComment("Prefix");
+    let fail = (_reason: Error) => {};
+    mocks.transcript = new Promise<string>((_resolve, reject) => {
+      fail = reject;
+    });
+    await startDictation();
+    await stopDictation();
+    await act(async () => fail(new Error("boom")));
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('button[aria-label="Dismiss voice input error"]'),
+      ).not.toBeNull(),
+    );
+
+    // In the editor's own row, so Tab reaches it and the popover cannot clip it.
+    expect(
+      document
+        .querySelector("[data-citation-comment-editor]")
+        ?.querySelector('button[aria-label="Dismiss voice input error"]'),
+    ).not.toBeNull();
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("[data-citation-save]")!.click(),
+    );
+    expect(textarea()).toBeNull();
+    expect(document.body.textContent).not.toContain("Thread A");
+  });
 });
