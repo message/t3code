@@ -4541,7 +4541,7 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
+                    className="relative z-10 [--composer-footer-gap:calc(env(safe-area-inset-bottom)+1rem)] sm:[--composer-footer-gap:calc(env(safe-area-inset-bottom)+1.25rem)]"
                     style={
                       forceExpandedMobileComposer
                         ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
@@ -4770,7 +4770,11 @@ export default function ChatView(props: ChatViewProps) {
                         <div className="min-h-0">
                           <div
                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
-                            className="relative z-0"
+                            className={cn(
+                              "relative z-0",
+                              // Nothing scrolls behind the centered draft composer.
+                              !isDraftHeroState && "composer-footer-glass",
+                            )}
                           >
                             {showComposerContextStrip && (
                               <div className="pointer-events-auto">
@@ -4850,10 +4854,7 @@ export default function ChatView(props: ChatViewProps) {
                         </div>
                       ) : null}
                     </div>
-                    <div
-                      aria-hidden
-                      className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
-                    />
+                    <div aria-hidden className="h-(--composer-footer-gap)" />
                   </div>
                 </div>
               </div>
