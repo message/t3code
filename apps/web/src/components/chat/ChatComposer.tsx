@@ -3478,6 +3478,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     position: "cursor" | "end",
     options?: {
       ensureLeadingBoundary?: boolean;
+      /** Leaves the caret before the text's trailing space when more draft text follows. */
+      caretBeforeSeparator?: boolean;
       reservedDraftKey?: string;
       clipboardPaste?: PastedComposerClipboard;
       focus?: boolean;
@@ -3497,12 +3499,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const cursor = position === "cursor" ? readLiveComposerSelection().start : prompt.length;
     const boundary = options?.ensureLeadingBoundary ? leadingBoundary(prompt, cursor) : "";
     const rangeEnd = extendReplacementRangeForTrailingSpace(prompt, cursor, text);
-    return applyPromptReplacement(
-      cursor,
-      rangeEnd,
-      `${boundary}${text}`,
-      options?.focus === false ? { focusEditorAfterReplace: false } : undefined,
-    );
+    const replacement = `${boundary}${text}`;
+    return applyPromptReplacement(cursor, rangeEnd, replacement, {
+      ...(options?.focus === false ? { focusEditorAfterReplace: false } : {}),
+      ...(options?.caretBeforeSeparator && /\S/.test(prompt[rangeEnd] ?? "")
+        ? { expandedCursorAfterReplace: cursor + replacement.length - 1 }
+        : {}),
+    });
   };
   const insertComposerTextStable = useStableCallback(insertComposerText);
 
@@ -4421,7 +4424,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         insertComposerTextStable(
           formatAssistantCitationForComposer(citation, citation.comment),
           "cursor",
-          { ensureLeadingBoundary: true },
+          { ensureLeadingBoundary: true, caretBeforeSeparator: true },
         ),
       replyToResponse: (response) => {
         // An open question owns the composer, and its answer would not carry the reply.
