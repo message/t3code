@@ -27,7 +27,8 @@ import {
 } from "../../lib/assistantCitationNavigation";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
-import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
+import { ContextChip, ContextChipLabel } from "../ContextChip";
+import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   AssistantCitationCommentEditor,
@@ -125,6 +126,7 @@ function ResponseCard({
   icon,
   title,
   comment,
+  action,
   leading,
   trailing,
 }: {
@@ -135,6 +137,7 @@ function ResponseCard({
   icon: ReactNode;
   title: string;
   comment?: string | undefined;
+  action?: ReactNode;
   leading: boolean;
   trailing: boolean;
 }) {
@@ -143,7 +146,7 @@ function ResponseCard({
     // One copy boundary for the card and its comment, so a copied card carries the comment once.
     <span
       data-markdown-copy={copyMarkdown}
-      className={cn("block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
+      className={cn("relative block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
     >
       <Link
         {...linkProps}
@@ -154,7 +157,7 @@ function ResponseCard({
         data-quote-card
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
-        className={citationCardClassName}
+        className={cn(citationCardClassName, action && "pe-9")}
       >
         <CitationCardTitle icon={icon}>{title}</CitationCardTitle>
         {citation.markdown && citation.markdown !== citation.text ? (
@@ -168,6 +171,8 @@ function ResponseCard({
           </span>
         )}
       </Link>
+      {/* Beside the link, not in it: a link cannot hold a button. */}
+      {action ? <span className="absolute end-1.5 top-1.5 flex">{action}</span> : null}
       {comment ? (
         <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
           {comment}
@@ -180,10 +185,12 @@ function ResponseCard({
 /** A passage quoted from a response, with the user's comment. */
 export function AssistantCitationEmbed({
   citation,
+  action,
   leading,
   trailing,
 }: {
   citation: AssistantCitation;
+  action?: ReactNode;
   leading: boolean;
   trailing: boolean;
 }) {
@@ -198,6 +205,7 @@ export function AssistantCitationEmbed({
       icon={<QuoteIcon aria-hidden="true" />}
       title={gt`Quoted from response`}
       comment={comment}
+      action={action}
       leading={leading}
       trailing={trailing}
     />
@@ -232,7 +240,10 @@ export function ResponseReplyCard({
   );
 }
 
-/** The citation chip in the composer, with its comment editor. */
+/**
+ * A citation in a draft. With a comment editor (the composer) it is the same card as in a sent
+ * message; without one (queued messages) it is a chip.
+ */
 export function AssistantCitationChip({
   citation,
   commentEditor,
@@ -345,126 +356,145 @@ export function AssistantCitationChip({
       </ContextChipLabel>
     </Link>
   );
+  if (!commentEditor) {
+    return (
+      <ContextChip
+        kind="citation"
+        contentEditable={false}
+        data-assistant-citation-chip="true"
+        data-markdown-copy={serializeAssistantCitation(citation)}
+      >
+        {composerSourceLink}
+      </ContextChip>
+    );
+  }
   return (
-    <ContextChip
-      kind="citation"
+    // The composer keeps whitespace, which would show the card's markdown newlines as blank lines.
+    <span
+      className="block w-fit max-w-full whitespace-normal"
       contentEditable={false}
       data-assistant-citation-chip="true"
-      data-markdown-copy={serializeAssistantCitation(citation)}
     >
-      {composerSourceLink}
-      {commentEditor ? (
-        <Popover
-          open={commentEditor.open && !voiceSetupOpen}
-          onOpenChange={(open, eventDetails) => {
-            if (!open && !settleDraftOnClose(eventDetails.reason)) {
-              eventDetails.cancel();
-              return;
-            }
-            commentEditor.onOpenChange(open);
-          }}
-        >
-          <PopoverTrigger
-            aria-label={citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`}
-            data-citation-comment-trigger="true"
-            render={<ContextChipAction />}
+      <AssistantCitationEmbed
+        citation={citation}
+        leading
+        trailing
+        action={
+          <Popover
+            open={commentEditor.open && !voiceSetupOpen}
+            onOpenChange={(open, eventDetails) => {
+              if (!open && !settleDraftOnClose(eventDetails.reason)) {
+                eventDetails.cancel();
+                return;
+              }
+              commentEditor.onOpenChange(open);
+            }}
           >
-            <PencilIcon aria-hidden="true" />
-          </PopoverTrigger>
-          {commentEditor.open ? (
-            <PopoverPopup
-              // The editor stays mounted while its voice setup dialog replaces the popover.
-              keepMounted
-              {...composerFloatingLayerProps}
-              side={activeSourceAnchor && !activeSourceAnchor.clickedAt ? "bottom" : "top"}
-              align="end"
-              alignOffset={
-                activeSourceAnchor?.clickedAt
-                  ? () => -(saveOffset(commentPopupRef.current)?.x ?? 0)
-                  : undefined
+            <PopoverTrigger
+              aria-label={
+                citation.comment ? gt`Edit citation comment` : gt`Add comment to citation`
               }
-              sideOffset={
-                activeSourceAnchor?.clickedAt
-                  ? ({ side, positioner }) => {
-                      const offset = saveOffset(commentPopupRef.current);
-                      if (!offset || side !== "top") return 4;
-                      // If the popup would shift sideways, keep the entire row clear of the pointer.
-                      const right = resolveCommentAnchorRect(activeSourceAnchor).right + offset.x;
-                      return right > view.innerWidth - 8 || right - positioner.width < 8
-                        ? 4
-                        : -offset.y;
-                    }
-                  : undefined
-              }
-              anchor={popupAnchor}
-              initialFocus={() => {
-                const input = commentInputRef.current;
-                if (input) {
-                  input.focus({ preventScroll: true });
-                  input.setSelectionRange(input.value.length, input.value.length);
-                  // Moving the caret doesn't scroll a long comment to it.
-                  input.scrollTop = input.scrollHeight;
-                }
-                return false;
-              }}
-              finalFocus={
-                commentEditor.onRestoreFocus
-                  ? () => {
-                      const activeElement = document.activeElement;
-                      if (
-                        activeElement === document.body ||
-                        (activeElement !== null && commentPopupRef.current?.contains(activeElement))
-                      ) {
-                        commentEditor.onRestoreFocus?.();
-                      }
-                      return false;
-                    }
-                  : undefined
-              }
-              ref={commentPopupRef}
-              aria-label={gt`Edit citation comment`}
-              // Wide enough for the recording capsule to share a row with Cancel, Save and Send.
-              width="lg"
-              padding="compact"
-              onPointerDown={(event) => event.stopPropagation()}
+              data-citation-comment-trigger="true"
+              render={<Button variant="ghost" size="icon-xs" />}
             >
-              <AssistantCitationCommentEditor
-                key={serializeAssistantCitation(citation)}
-                citation={citation}
-                inputRef={commentInputRef}
-                editorRef={editorRef}
-                speechTarget={commentEditor.speechTarget}
-                onVoiceSetupOpenChange={setVoiceSetupOpen}
-                onDraftChange={(comment) => {
-                  draftCommentRef.current = comment;
-                  commentEditor.onDraftChange?.(comment);
-                }}
-                onSubmit={(comment) => {
-                  if (!commentEditor.onSave(comment)) return false;
-                  commentEditor.onOpenChange(false);
-                  return true;
-                }}
-                {...(commentEditor.onSaveAndSend
-                  ? {
-                      onSubmitAndSend: (comment: string) => {
-                        if (!commentEditor.onSaveAndSend?.(comment)) return false;
-                        commentEditor.onOpenChange(false);
-                        return true;
-                      },
-                    }
-                  : {})}
-                onCancel={() => {
-                  if (commentEditor.onCancel) {
-                    commentEditor.onCancel();
-                  } else {
-                    commentEditor.onOpenChange(false);
+              <PencilIcon aria-hidden="true" />
+            </PopoverTrigger>
+            {commentEditor.open ? (
+              <PopoverPopup
+                // The editor stays mounted while its voice setup dialog replaces the popover.
+                keepMounted
+                {...composerFloatingLayerProps}
+                side={activeSourceAnchor && !activeSourceAnchor.clickedAt ? "bottom" : "top"}
+                align="end"
+                alignOffset={
+                  activeSourceAnchor?.clickedAt
+                    ? () => -(saveOffset(commentPopupRef.current)?.x ?? 0)
+                    : undefined
+                }
+                sideOffset={
+                  activeSourceAnchor?.clickedAt
+                    ? ({ side, positioner }) => {
+                        const offset = saveOffset(commentPopupRef.current);
+                        if (!offset || side !== "top") return 4;
+                        // If the popup would shift sideways, keep the entire row clear of the pointer.
+                        const right = resolveCommentAnchorRect(activeSourceAnchor).right + offset.x;
+                        return right > view.innerWidth - 8 || right - positioner.width < 8
+                          ? 4
+                          : -offset.y;
+                      }
+                    : undefined
+                }
+                anchor={popupAnchor}
+                initialFocus={() => {
+                  const input = commentInputRef.current;
+                  if (input) {
+                    input.focus({ preventScroll: true });
+                    input.setSelectionRange(input.value.length, input.value.length);
+                    // Moving the caret doesn't scroll a long comment to it.
+                    input.scrollTop = input.scrollHeight;
                   }
+                  return false;
                 }}
-              />
-            </PopoverPopup>
-          ) : null}
-        </Popover>
-      ) : null}
-    </ContextChip>
+                finalFocus={
+                  commentEditor.onRestoreFocus
+                    ? () => {
+                        const activeElement = document.activeElement;
+                        if (
+                          activeElement === document.body ||
+                          (activeElement !== null &&
+                            commentPopupRef.current?.contains(activeElement))
+                        ) {
+                          commentEditor.onRestoreFocus?.();
+                        }
+                        return false;
+                      }
+                    : undefined
+                }
+                ref={commentPopupRef}
+                aria-label={gt`Edit citation comment`}
+                // Wide enough for the recording capsule to share a row with Cancel, Save and Send.
+                width="lg"
+                padding="compact"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <AssistantCitationCommentEditor
+                  key={serializeAssistantCitation(citation)}
+                  citation={citation}
+                  inputRef={commentInputRef}
+                  editorRef={editorRef}
+                  speechTarget={commentEditor.speechTarget}
+                  onVoiceSetupOpenChange={setVoiceSetupOpen}
+                  onDraftChange={(comment) => {
+                    draftCommentRef.current = comment;
+                    commentEditor.onDraftChange?.(comment);
+                  }}
+                  onSubmit={(comment) => {
+                    if (!commentEditor.onSave(comment)) return false;
+                    commentEditor.onOpenChange(false);
+                    return true;
+                  }}
+                  {...(commentEditor.onSaveAndSend
+                    ? {
+                        onSubmitAndSend: (comment: string) => {
+                          if (!commentEditor.onSaveAndSend?.(comment)) return false;
+                          commentEditor.onOpenChange(false);
+                          return true;
+                        },
+                      }
+                    : {})}
+                  onCancel={() => {
+                    if (commentEditor.onCancel) {
+                      commentEditor.onCancel();
+                    } else {
+                      commentEditor.onOpenChange(false);
+                    }
+                  }}
+                />
+              </PopoverPopup>
+            ) : null}
+          </Popover>
+        }
+      />
+    </span>
   );
 }

@@ -595,7 +595,10 @@ const ComposerCitationExtension = Node.create({
     return ["span", { "data-composer-citation": "", ...HTMLAttributes }];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ComposerCitationNodeView);
+    // An inline host around the block card would get an empty line of its own when editable.
+    return ReactNodeViewRenderer(ComposerCitationNodeView, {
+      className: "my-1.5 block w-fit max-w-full",
+    });
   },
   addProseMirrorPlugins() {
     return [
@@ -728,7 +731,7 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper
       as="span"
-      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      className={cn(CHIP_NODE_SELECTION_CLASS_NAME, "block")}
       contentEditable={false}
       spellCheck={false}
       data-composer-citation-chip="true"
@@ -1852,7 +1855,10 @@ function ComposerPromptEditorTiptapInner(
                 const tr = view.state.tr.setSelection(
                   TextSelection.create(
                     view.state.doc,
-                    view.posAtDOM(selection.anchorNode, selection.anchorOffset),
+                    // Extending keeps the anchor, but Chromium moves it past a block chip.
+                    event.shiftKey
+                      ? view.state.selection.anchor
+                      : view.posAtDOM(selection.anchorNode, selection.anchorOffset),
                     view.posAtDOM(selection.focusNode, selection.focusOffset),
                   ),
                 );
