@@ -96,7 +96,7 @@ it("keeps the search query and results after opening a result", async () => {
   await expect.element(results.getByRole("option")).toHaveLength(2);
 });
 
-it("reopens and clears recent searches", async () => {
+it("reopens, removes and clears recent searches", async () => {
   const { app, search, results, recent, clearSearch, clearHistory } = await openSearchApp([
     "search-",
   ]);
@@ -120,6 +120,11 @@ it("reopens and clears recent searches", async () => {
   await userEvent.keyboard("{Escape}{Escape}");
   await expect.element(recent).not.toBeInTheDocument();
   await search.click();
+  await page.getByRole("button", { name: "Remove search no matching thread from history" }).click();
+  await expect
+    .element(recent.getByRole("option", { name: "no matching thread" }))
+    .not.toBeInTheDocument();
+  await expect.element(saved).toBeVisible();
   await clearHistory.click();
   await expect.element(search).toHaveFocus();
   await expect.element(search).toHaveValue("");

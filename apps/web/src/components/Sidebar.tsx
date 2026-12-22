@@ -88,11 +88,12 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 import {
   ActivityIcon,
   AlarmClockIcon,
-  ArrowUpLeftIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  ClockIcon,
   InboxIcon,
   PlusIcon,
+  XIcon,
 } from "lucide-react";
 import {
   memo,
@@ -102,6 +103,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -1181,7 +1183,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
-  const clearSearchHistoryRef = useRef<HTMLButtonElement>(null);
+  const searchHeaderRef = useRef<HTMLDivElement>(null);
+  const recentSearchesRef = useRef<HTMLDivElement>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
@@ -1831,6 +1834,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const clearThreadSearch = () => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
     changeThreadSearch("");
+  };
+  const handleSearchBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (searchHeaderRef.current?.contains(next) || recentSearchesRef.current?.contains(next))
+      return;
+    setSearchFocused(false);
+    if (showRecentSearches) setSearchHighlightKey(null);
+  };
+  const removeRecentSearch = (event: ReactMouseEvent<HTMLButtonElement>, index: number) => {
+    const slot = event.currentTarget.parentElement;
+    const adjacent = (slot?.nextElementSibling ?? slot?.previousElementSibling)?.firstElementChild;
+    if (event.detail === 0 && adjacent instanceof HTMLButtonElement) adjacent.focus();
+    else threadSearchInputRef.current?.focus();
+    useSearchQueryHistoryStore.getState().remove(recentSearches[index]!);
+    // The next row slides under the pointer, so its × must show without another mouse move.
+    if (event.detail > 0) setSearchHighlightKey(recentSearches[index + 1] ?? null);
   };
   const selectThreadSearchResult = (thread: EnvironmentThreadShell) => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
@@ -3854,20 +3873,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               : "min-h-[calc(100%+3rem)]"),
         )}
         fixedHeader={
-          <SidebarGroup
-            className="z-[1]"
-            onBlur={(event) => {
-              const next = event.relatedTarget;
-              if (
-                next &&
-                (event.currentTarget.contains(next) || next === clearSearchHistoryRef.current)
-              ) {
-                return;
-              }
-              setSearchFocused(false);
-              if (showRecentSearches) setSearchHighlightKey(null);
-            }}
-          >
+          <SidebarGroup ref={searchHeaderRef} className="z-[1]" onBlur={handleSearchBlur}>
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
@@ -3910,79 +3916,112 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           {showRecentSearches ? (
-            <>
-              <ul
-                id="sidebar-thread-search-results"
-                role="listbox"
-                aria-label={gt`Recent searches`}
-                className="flex flex-col gap-px"
-              >
-                {recentSearches.map((query, index) => (
-                  <li
-                    key={query}
-                    role="presentation"
-                    className="group/recent-search"
-                    ref={index === 0 ? scrollRecentSearchIntoView : undefined}
-                  >
-                    <SidebarMenuButton
-                      type="button"
-                      role="option"
-                      tabIndex={-1}
-                      id={threadSearchResultId(index)}
-                      aria-selected={activeSearchResultIndex === index}
-                      isActive={activeSearchResultIndex === index}
-                      ref={
-                        activeSearchResultIndex === index && isKeyboardSearchHighlight
-                          ? scrollRecentSearchIntoView
-                          : undefined
-                      }
-                      onMouseMove={() => {
-                        if (activeSearchResultIndex !== index) highlightSearchResult(index, false);
-                      }}
-                      onPointerDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        changeThreadSearch(query);
-                        threadSearchInputRef.current?.focus();
-                      }}
-                    >
-                      <span
-                        className="min-w-0 flex-1 truncate"
-                        dir={textDirection(query) ?? "auto"}
-                      >
-                        {query}
-                      </span>
-                      <ArrowUpLeftIcon
-                        aria-hidden
-                        className={cn(
-                          "size-3.5 rtl:-scale-x-100",
-                          activeSearchResultIndex !== index &&
-                            "opacity-60 group-hover/recent-search:opacity-100",
-                        )}
-                      />
-                    </SidebarMenuButton>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-2 pl-0.5">
+            <div ref={recentSearchesRef} className="pt-1" onBlur={handleSearchBlur}>
+              <div className="mb-2 flex items-center justify-between gap-1 ps-(--sidebar-row-content-inset)">
+                <span className="text-xs font-medium text-sidebar-muted-foreground">
+                  {gt({ context: "heading, recently used searches" })`Recent`}
+                </span>
                 <Button
-                  ref={clearSearchHistoryRef}
                   size="xs-multiline"
                   variant="ghost-muted"
+                  aria-label={gt`Clear search history`}
+                  title={gt`Clear search history`}
                   onPointerDown={(event) => event.preventDefault()}
-                  onBlur={() => {
-                    setSearchFocused(false);
-                    setSearchHighlightKey(null);
-                  }}
                   onClick={() => {
+                    threadSearchInputRef.current?.focus();
                     changeThreadSearch("");
                     useSearchQueryHistoryStore.getState().clear();
-                    threadSearchInputRef.current?.focus();
                   }}
                 >
-                  <span className="text-xs font-normal opacity-75">{gt`Clear search history`}</span>
+                  <span className="text-xs font-normal opacity-75">{gt({
+                    context: "verb, empties a list",
+                  })`Clear`}</span>
                 </Button>
               </div>
-            </>
+              <div className="relative">
+                <ul
+                  id="sidebar-thread-search-results"
+                  role="listbox"
+                  aria-label={gt`Recent searches`}
+                  className="flex flex-col gap-0.5"
+                >
+                  {recentSearches.map((query, index) => (
+                    <li
+                      key={query}
+                      role="presentation"
+                      ref={index === 0 ? scrollRecentSearchIntoView : undefined}
+                    >
+                      <SidebarMenuButton
+                        type="button"
+                        role="option"
+                        tabIndex={-1}
+                        id={threadSearchResultId(index)}
+                        aria-selected={activeSearchResultIndex === index}
+                        isActive={activeSearchResultIndex === index}
+                        ref={
+                          activeSearchResultIndex === index && isKeyboardSearchHighlight
+                            ? scrollRecentSearchIntoView
+                            : undefined
+                        }
+                        onMouseMove={() => {
+                          if (activeSearchResultIndex !== index)
+                            highlightSearchResult(index, false);
+                        }}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          changeThreadSearch(query);
+                          threadSearchInputRef.current?.focus();
+                        }}
+                      >
+                        <ClockIcon aria-hidden className="size-3.5 opacity-60" />
+                        {/* The × sits at the interface's end, so the padding can't follow the query's dir. */}
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 any-pointer-coarse:pe-7",
+                            activeSearchResultIndex === index && "pe-7",
+                          )}
+                        >
+                          <span className="block truncate" dir={textDirection(query) ?? "auto"}>
+                            {query}
+                          </span>
+                        </span>
+                      </SidebarMenuButton>
+                    </li>
+                  ))}
+                </ul>
+                {/* Outside the listbox, which may only own options. */}
+                <div className="absolute inset-y-0 end-0 flex flex-col gap-0.5">
+                  {recentSearches.map((query, index) => {
+                    const label = gt`Remove search ${{ query }} from history`;
+                    const highlightRow = () => {
+                      if (activeSearchResultIndex !== index) highlightSearchResult(index, false);
+                    };
+                    return (
+                      <div
+                        key={query}
+                        className={cn(
+                          activeSearchResultIndex !== index &&
+                            "not-any-pointer-coarse:not-focus-within:opacity-0",
+                        )}
+                      >
+                        <SidebarMenuButton
+                          type="button"
+                          size="icon"
+                          aria-label={label}
+                          title={label}
+                          onMouseMove={highlightRow}
+                          onFocus={highlightRow}
+                          onPointerDown={(event) => event.preventDefault()}
+                          onClick={(event) => removeRecentSearch(event, index)}
+                        >
+                          <XIcon aria-hidden className="size-3.5" />
+                        </SidebarMenuButton>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           ) : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (

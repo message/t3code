@@ -5,6 +5,10 @@ export function rememberSearchQuery(history: ReadonlyArray<string>, value: strin
     : [query, ...history.filter((previous) => previous !== query)].slice(0, 10);
 }
 
+export function removeSearchQuery(history: ReadonlyArray<string>, query: string) {
+  return history.filter((previous) => previous !== query);
+}
+
 export function readSearchQueryHistory(value: unknown): ReadonlyArray<string> {
   if (!Array.isArray(value)) return [];
   return [
