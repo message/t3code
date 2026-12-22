@@ -429,6 +429,26 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* One glass sheet under the composer card: its two corner notches, the context row and the gap
+   below. The mask keeps it off the card, which blurs for itself. */
+@utility composer-footer-glass {
+  &::before {
+    --corner: var(--radius-2xl);
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--corner)) 0 calc(-1 * var(--composer-footer-gap));
+    mask:
+      radial-gradient(circle at 100% 0, #0000 var(--corner), #000 var(--corner)) top left /
+        var(--corner) var(--corner) no-repeat,
+      radial-gradient(circle at 0 0, #0000 var(--corner), #000 var(--corner)) top right /
+        var(--corner) var(--corner) no-repeat,
+      linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--corner)) no-repeat;
+    @apply surface-glass;
+  }
+}
+
 @utility alert-glass {
   --alert-glass-tint: transparent;
   background:
