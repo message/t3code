@@ -4091,7 +4091,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     <T>Add project</T>
                   </button>
                 </>
-              ) : providerFilterHidesThreads ? (
+              ) : providerFilterHidesThreads && settledCount === 0 ? (
                 <>
                   <span>
                     <T>No threads from the selected providers</T>
