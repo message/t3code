@@ -333,11 +333,11 @@ function DraftProjectPicker({
       )
     : [];
   // The active project always leads buildSidebarProjectPickerEntries, so seeding it while closed
-  // lets Base UI resolve selectedIndex = 0 before open without building every picker entry.
+  // lets Base UI resolve its selectedIndex before open without building every picker entry.
   const baseKeys: readonly string[] = hasPopupContent
-    ? [...menuEntries.map(({ group }) => group.projectKey), ADD_PROJECT_VALUE]
+    ? [ADD_PROJECT_VALUE, ...menuEntries.map(({ group }) => group.projectKey)]
     : activeProjectKey.length > 0
-      ? [activeProjectKey]
+      ? [ADD_PROJECT_VALUE, activeProjectKey]
       : EMPTY_STRING_LIST;
 
   // Pinning from a row keeps rows in place while the picker is open.
@@ -516,6 +516,10 @@ function DraftProjectPicker({
                 >
                   <DraftProjectName value={label} />
                 </SharedTooltipTrigger>
+                {/* Keeps "Add project" as tall as the project rows. */}
+                {key === ADD_PROJECT_VALUE ? (
+                  <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                ) : null}
                 {entry && canPinProjectGroup(entry.group) ? (
                   <ProjectPinButton
                     name={entry.group.displayName}

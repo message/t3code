@@ -1,5 +1,10 @@
 import { Debouncer } from "@tanstack/react-pacer";
-import { EnvironmentId, PullRequestMergeMethod } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  isProviderDriverKind,
+  type ProviderDriverKind,
+  PullRequestMergeMethod,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
@@ -34,6 +39,7 @@ export interface PersistedUiState {
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
   sidebarExcludedEnvironmentIds?: string[];
+  sidebarSelectedProviderDrivers?: string[];
   sidebarSearchSortOrder?: string;
   pullRequestMergeMethod?: string;
 }
@@ -43,6 +49,7 @@ export interface UiProjectState {
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
   sidebarExcludedEnvironmentIds: EnvironmentId[];
+  sidebarSelectedProviderDrivers: ProviderDriverKind[];
   sidebarSearchSortOrder: ThreadSearchSortOrder;
 }
 
@@ -66,6 +73,7 @@ const initialState: UiState = {
   projectOrder: [],
   sidebarProjectScopeKeys: [],
   sidebarExcludedEnvironmentIds: [],
+  sidebarSelectedProviderDrivers: [],
   sidebarSearchSortOrder: "relevance",
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
@@ -155,6 +163,9 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarExcludedEnvironmentIds: sanitizeStringArray(parsed.sidebarExcludedEnvironmentIds).filter(
       isEnvironmentId,
     ),
+    sidebarSelectedProviderDrivers: sanitizeStringArray(
+      parsed.sidebarSelectedProviderDrivers,
+    ).filter(isProviderDriverKind),
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
@@ -211,6 +222,7 @@ export function persistState(state: UiState): boolean {
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         sidebarExcludedEnvironmentIds: state.sidebarExcludedEnvironmentIds,
+        sidebarSelectedProviderDrivers: state.sidebarSelectedProviderDrivers,
         sidebarSearchSortOrder: state.sidebarSearchSortOrder,
         // Older clients read only this field.
         sidebarProjectScopeKey:
@@ -464,6 +476,9 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarExcludedEnvironmentIds !== previous.sidebarExcludedEnvironmentIds) {
     pendingPreferences.sidebarExcludedEnvironmentIds = state.sidebarExcludedEnvironmentIds;
+  }
+  if (state.sidebarSelectedProviderDrivers !== previous.sidebarSelectedProviderDrivers) {
+    pendingPreferences.sidebarSelectedProviderDrivers = state.sidebarSelectedProviderDrivers;
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
