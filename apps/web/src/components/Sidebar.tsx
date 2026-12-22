@@ -3974,14 +3974,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         }}
                       >
                         <ClockIcon aria-hidden className="size-3.5 opacity-60" />
+                        {/* The × sits at the interface's end, so the padding can't follow the query's dir. */}
                         <span
                           className={cn(
-                            "min-w-0 flex-1 truncate any-pointer-coarse:pe-7",
+                            "min-w-0 flex-1 any-pointer-coarse:pe-7",
                             activeSearchResultIndex === index && "pe-7",
                           )}
-                          dir={textDirection(query) ?? "auto"}
                         >
-                          {query}
+                          <span className="block truncate" dir={textDirection(query) ?? "auto"}>
+                            {query}
+                          </span>
                         </span>
                       </SidebarMenuButton>
                     </li>
