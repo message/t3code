@@ -76,6 +76,12 @@ After changing a composer editor extension, reload the tab before exercising
 the flow. A hot update can leave the recording button active while the caret
 decoration is missing until a full reload.
 
+A hidden preview tab can screenshot a blank or stale region right after typing
+or a hot update. Before judging the image, force a repaint with
+`preview_evaluate` (set `document.body.style.opacity` to `0.99`, wait two
+animation frames, reset it) and take the snapshot again. Saved PNGs are at
+device resolution (2x the reported size here), so scale crop coordinates.
+
 Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that
