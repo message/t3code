@@ -10418,7 +10418,6 @@
   "2eb5dc55455e0d27": "(空のレスポンス)",
   "afe99176d9110617": "この応答からフォーク",
   "11fc20f20336b19a": "この応答に返信",
-  "f6958f38dc87c712": "この応答からフォーク",
   "72f8e14b1246d224": "この応答に返信",
   "b4d65967585aebbc": ["メッセージに移動: ", ["text"]],
   "2e428efbedf8ca48": "前のターン",
@@ -22876,5 +22875,7 @@
   "dd2e4fe0cf4e21ee": "Adjust spacing, title, icon, and badge size for sidebar section headers such as Inbox and Settled.",
   "e02f5418932c4c1f": "inbox settled header margin padding icon font title badge compact density size",
   "2be0c3ff61501030": "応答からの引用",
-  "d92c6fd2a36a6ece": "返信先"
+  "d92c6fd2a36a6ece": "返信先",
+  "e513ab0a62291693": "新しいワークツリーにフォーク",
+  "babf8cfe2c4756bb": "会話をフォーク"
 }

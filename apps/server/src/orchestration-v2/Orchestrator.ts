@@ -5997,13 +5997,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               : {}),
           };
         }
-        case "thread.workspace.move":
+        case "thread.workspace.move": {
+          const { forkWorktreeRequired: _forkWorktreeRequired, ...rest } = thread;
           return {
-            ...thread,
+            ...rest,
             projectId: command.projectId,
             worktreePath: command.worktreePath,
             ...(workspaceChanged ? { branch: null, branchPullRequest: null, updatedAt: now } : {}),
           };
+        }
         case "thread.metadata.update": {
           const previousRecovery =
             thread.limitRecovery?.runId === command.limitRecovery?.runId &&
@@ -7046,6 +7048,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       "orchestration_v2.target_thread_id": command.targetThreadId,
       "orchestration_v2.source_point_type": command.sourcePoint.type,
     });
+    if (command.sideChat === true && command.newWorktree === true) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Side chats use their parent's workspace.",
+      });
+    }
 
     const sourceProjection = yield* projectionStore
       .getThreadRecords(command.sourceThreadId, [
@@ -7094,6 +7103,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         sourceProjection.thread.worktreePath,
         sourceProjection.runs,
       ) ||
+        // A fork whose worktree failed would hand its side chat the project's checkout.
+        (sourceProjection.thread.forkWorktreeRequired === true &&
+          sourceProjection.thread.worktreePath === null) ||
         (yield* worktreeSetupTracker.workspaceIsHeld(command.sourceThreadId)))
     ) {
       const workspaceStatus =
@@ -7169,6 +7181,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             : contextSourcePointForRun(sourceProjection, sourceRun),
         transferId,
         targetThreadId: command.targetThreadId,
+        ...(command.newWorktree ? { newWorktree: true } : {}),
         ...(command.title === undefined ? {} : { title: command.title }),
         ...(command.sideChat ? { sideChat: true } : {}),
         ...(group === undefined ? {} : { group }),
@@ -9241,6 +9254,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause: `Thread ${command.threadId} is still preparing its worktree. Send the message once its worktree is set up.`,
+      });
+    }
+    if (
+      projection.thread.forkWorktreeRequired === true &&
+      projection.thread.worktreePath === null
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The fork's worktree is unavailable. Fork again from the original response.",
       });
     }
     // A steer whose run already ended still keeps its place in the queue.

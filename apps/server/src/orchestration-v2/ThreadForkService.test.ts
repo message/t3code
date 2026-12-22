@@ -110,7 +110,7 @@ function makeSourceProjection(sourceRun: OrchestrationV2Run): OrchestrationV2Thr
 const planFork = (
   sourceRun: OrchestrationV2Run,
   sourceProjection = makeSourceProjection(sourceRun),
-  options: { readonly sideChat?: boolean } = {},
+  options: { readonly sideChat?: boolean; readonly newWorktree?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const service = yield* ThreadForkService.ThreadForkServiceV2;
@@ -209,6 +209,18 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
       threadId: sourceThreadId,
       runId: sourceRunId,
     });
+  }),
+);
+
+it.effect("keeps the fork boundary while preparing an independent worktree", () =>
+  Effect.gen(function* () {
+    const sourceRun = makeSourceRun("completed");
+    const { targetThread, transfer } = yield* planFork(sourceRun, undefined, { newWorktree: true });
+
+    assert.isNull(targetThread.branch);
+    assert.isNull(targetThread.worktreePath);
+    assert.isTrue(targetThread.forkWorktreeRequired);
+    assert.deepEqual(transfer.sourcePoint, { threadId: sourceThreadId, runId: sourceRunId });
   }),
 );
 

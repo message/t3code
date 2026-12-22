@@ -30,6 +30,7 @@ import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedT
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
@@ -292,18 +293,34 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           }
           const targetThreadId = ThreadId.make(`${commandId}:fork`);
           const title = firstLineTitle(input.title);
-          const result = yield* threads
-            .dispatch({
-              type: "thread.fork",
-              commandId,
-              sourceThreadId: projection.thread.id,
-              targetThreadId,
-              sourcePoint,
-              ...(title === undefined ? {} : { title }),
-              createdBy: "agent",
-              creationSource: "mcp",
-            })
-            .pipe(Effect.mapError(dispatchFailure));
+          const command = {
+            type: "thread.fork",
+            commandId,
+            sourceThreadId: projection.thread.id,
+            targetThreadId,
+            sourcePoint,
+            ...(title === undefined ? {} : { title }),
+            ...(input.newWorktree ? { newWorktree: true } : {}),
+            createdBy: "agent",
+            creationSource: "mcp",
+          } as const;
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const result = yield* (
+            !input.newWorktree
+              ? threads.dispatch(command)
+              : Effect.flatMap(ThreadLaunch.ThreadLaunchService, (launches) =>
+                  launches.fork(command, scope.thread?.threadId),
+                )
+          ).pipe(
+            Effect.mapError((error) =>
+              error._tag === "ThreadLaunchError"
+                ? new OrchestratorMcpFailure({
+                    code: "orchestration_error",
+                    message: error.message,
+                  })
+                : dispatchFailure(error),
+            ),
+          );
           return { sequence: result.sequence, targetThreadId };
         }),
     ),

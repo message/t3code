@@ -10281,7 +10281,6 @@
   "2eb5dc55455e0d27": "(빈 응답)",
   "afe99176d9110617": "이 응답에서 포크",
   "11fc20f20336b19a": "이 응답에 답장",
-  "f6958f38dc87c712": "이 응답에서 포크",
   "72f8e14b1246d224": "이 응답에 답장",
   "b4d65967585aebbc": ["메시지로 이동: ", ["text"]],
   "2e428efbedf8ca48": "이전 턴",
@@ -22712,5 +22711,7 @@
   "dd2e4fe0cf4e21ee": "Adjust spacing, title, icon, and badge size for sidebar section headers such as Inbox and Settled.",
   "e02f5418932c4c1f": "inbox settled header margin padding icon font title badge compact density size",
   "2be0c3ff61501030": "응답에서 인용",
-  "d92c6fd2a36a6ece": "답장 대상"
+  "d92c6fd2a36a6ece": "답장 대상",
+  "e513ab0a62291693": "새 작업 트리에서 포크",
+  "babf8cfe2c4756bb": "대화 포크"
 }

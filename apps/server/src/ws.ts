@@ -3208,21 +3208,29 @@ export const layerOrchestrationDispatchWsRpc = (options: {
             Effect.andThen(
               startup
                 .enqueueCommand(
-                  (command.type === "prepared-run.retry"
-                    ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
-                        ThreadManagementService.withCreationProvenance(command, {
-                          createdBy: "user",
-                          creationSource:
-                            ("creationSource" in command ? command.creationSource : undefined) ??
-                            "web",
-                        }),
-                        {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
-                        },
-                      )
-                  ).pipe(
+                  Effect.gen(function* () {
+                    if (command.type === "prepared-run.retry") {
+                      return yield* threadLaunch.retryPreparation(command);
+                    }
+                    const creationSource =
+                      ("creationSource" in command ? command.creationSource : undefined) ?? "web";
+                    if (command.type === "thread.fork" && command.newWorktree) {
+                      return yield* threadLaunch.fork({
+                        ...command,
+                        createdBy: "user",
+                        creationSource,
+                      });
+                    }
+                    return yield* ThreadMessageIntake.dispatchCommand(
+                      ThreadManagementService.withCreationProvenance(command, {
+                        createdBy: "user",
+                        creationSource,
+                      }),
+                      {
+                        managesProviders: currentSession.scopes.includes(AuthProvidersManageScope),
+                      },
+                    );
+                  }).pipe(
                     Effect.provide(intakeContext),
                     Effect.provideService(
                       CanRememberProjectApproval,

@@ -14596,5 +14596,7 @@
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
   "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
-  "ef5c46f7749feec3": "Le thème contient une image d’en-tête de barre latérale non valide."
+  "ef5c46f7749feec3": "Le thème contient une image d’en-tête de barre latérale non valide.",
+  "5dbca2967bc4dac7": "Dupliquer dans un nouvel arbre de travail",
+  "0e86a1f42bfca046": "Dupliquer la conversation"
 }

@@ -19,6 +19,8 @@ Never run against `~/.t3/userdata` or set `VITE_HTTP_URL` or `VITE_WS_URL`.
 
 For a fresh Replay-only instance, run `vp run dev --no-seed --auto-bootstrap-project-from-cwd`.
 Choose **Start** on the welcome screen to use the bootstrapped project without importing local agent history.
+If the test needs the repository root's `t3.json`, check the bootstrapped project's path. The dev runner can bootstrap `apps/server`. Add the repository root with `node apps/server/src/bin.ts project add --base-dir <dev-base-dir> <repository-root>` and run the test in that project.
+For action tests, open **Thread details → Actions** and select the required action under **From t3.json** to import it into the isolated project first.
 
 Stop the `vp run dev` process you started in this worktree before starting
 `vp run dev:desktop`. Both start Vite for the same project, so the second runner

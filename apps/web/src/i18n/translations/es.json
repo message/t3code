@@ -10922,7 +10922,6 @@
   "2eb5dc55455e0d27": "(respuesta vacía)",
   "afe99176d9110617": "Bifurcar desde esta respuesta",
   "11fc20f20336b19a": "Responder a esta respuesta",
-  "f6958f38dc87c712": "Bifurcar desde esta respuesta",
   "72f8e14b1246d224": "Responder a esta respuesta",
   "b4d65967585aebbc": ["Ir al mensaje: ", ["text"]],
   "2e428efbedf8ca48": "Turno anterior",
@@ -23937,5 +23936,7 @@
   "dd2e4fe0cf4e21ee": "Adjust spacing, title, icon, and badge size for sidebar section headers such as Inbox and Settled.",
   "e02f5418932c4c1f": "inbox settled header margin padding icon font title badge compact density size",
   "2be0c3ff61501030": "Citado de la respuesta",
-  "d92c6fd2a36a6ece": "Respuesta al mensaje"
+  "d92c6fd2a36a6ece": "Respuesta al mensaje",
+  "e513ab0a62291693": "Bifurcar en un nuevo árbol de trabajo",
+  "babf8cfe2c4756bb": "Bifurcar conversación"
 }

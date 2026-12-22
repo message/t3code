@@ -14588,5 +14588,7 @@
   "35191466396e93e0": ["+", ["percent"], " % jetzt"],
   "eb1790e015a8b351": ["+", ["percent"], " % Wird gleich zurückgesetzt"],
   "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]],
-  "ef5c46f7749feec3": "Das Theme enthält ein ungültiges Bild für den Seitenleistenkopf."
+  "ef5c46f7749feec3": "Das Theme enthält ein ungültiges Bild für den Seitenleistenkopf.",
+  "5dbca2967bc4dac7": "In neuen Worktree forken",
+  "0e86a1f42bfca046": "Unterhaltung forken"
 }

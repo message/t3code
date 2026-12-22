@@ -9,6 +9,8 @@ curl -fsSL https://vite.plus | bash
 # Windows PowerShell: irm https://vite.plus/ps1 | iex
 ```
 
+For a custom Vite+ installation, add its `bin` directory to the `PATH` that T3 Code starts with so **Setup Worktree** can find `vp`.
+
 On Windows, clone with long paths enabled so `.repos/` checks out cleanly:
 
 ```powershell

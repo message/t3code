@@ -37,6 +37,7 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -224,34 +225,51 @@ function AssistantForkButton({
     capabilities: support.providerSession?.capabilities,
   });
 
-  const onForkFromRun = ctx.onForkFromRun;
+  const { onForkFromRun, onForkIntoWorktreeFromRun } = ctx;
   if (!canFork || onForkFromRun === undefined || projectedItem.item.runId === null) return null;
   const runId = projectedItem.item.runId;
+  const fork = (action: typeof onForkFromRun) => {
+    setBusy(true);
+    void action({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(() =>
+      setBusy(false),
+    );
+  };
+  const buttonProps = {
+    type: "button",
+    size: "xs",
+    variant: "ghost",
+    disabled: busy,
+    "aria-label": gt`Fork from this response`,
+  } as const;
+  const icon = <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-pulse")} />;
+
+  if (onForkIntoWorktreeFromRun !== undefined) {
+    return (
+      <Menu modal={false}>
+        <SharedTooltipTrigger
+          render={<MenuTrigger disabled={busy} render={<Button {...buttonProps} />} />}
+          label={gt`Fork from this response`}
+        >
+          {icon}
+        </SharedTooltipTrigger>
+        <MenuPopup align="start" width="content">
+          <MenuItem onClick={() => fork(onForkFromRun)}>
+            <T>Fork conversation</T>
+          </MenuItem>
+          <MenuItem onClick={() => fork(onForkIntoWorktreeFromRun)}>
+            <T>Fork into new worktree</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    );
+  }
 
   return (
     <SharedTooltipTrigger
-      render={
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(
-              () => setBusy(false),
-            );
-          }}
-          aria-label={gt`Fork from this response`}
-        />
-      }
-      label={
-        <>
-          <T>Fork from this response</T>
-        </>
-      }
+      render={<Button {...buttonProps} onClick={() => fork(onForkFromRun)} />}
+      label={gt`Fork from this response`}
     >
-      <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-pulse")} />
+      {icon}
     </SharedTooltipTrigger>
   );
 }

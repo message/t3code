@@ -10,24 +10,41 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
 import { memo, useMemo, useState } from "react";
+import { View } from "nitro-ui-renderer";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 
-import { m as mNow } from "../../i18n/messages.ts";
+import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { randomUUID } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { serverEnvironment } from "../../state/server.ts";
 import {
   environmentThreadDetails,
   environmentThreadShells,
+  projectAtomOrNone,
   threadEnvironment,
 } from "../../state/threads.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, showAlert } from "../../ui/uikit.ts";
 
 const SHELL_WAIT_MS = 2_000;
+
+/** Whether this thread's fork can start in a worktree: a server that does it, and a Git project. */
+function useOffersForkWorktree(ref: ScopedThreadRef) {
+  const config = useAtomValue(serverEnvironment.configValueAtom(ref.environmentId));
+  const thread = useAtomValue(environmentThreadShells.threadShellAtom(ref));
+  const project = useAtomValue(projectAtomOrNone(ref.environmentId, thread?.projectId));
+  return (
+    config?.environment.capabilities.threadForkWorktree === true &&
+    project !== null &&
+    !project.isScratch &&
+    (project.repositoryIdentity != null || thread?.branch != null || thread?.worktreePath != null)
+  );
+}
 
 /** Resolves true once a thread this client just created, such as a fork, reaches its state. */
 function waitForThreadShell(ref: ScopedThreadRef): Promise<boolean> {
@@ -101,22 +118,38 @@ function ForkButtonAction(props: {
   const theme = useTheme();
   const { projectedItem } = props;
   const { fork, busy } = useForkFromRun(props.threadRef);
+  const m = useMessages();
+  const offersWorktree = useOffersForkWorktree({
+    environmentId: props.threadRef.environmentId,
+    threadId: projectedItem.sourceThreadId,
+  });
   const runId = projectedItem.item.runId;
   if (runId === null) return null;
+  const point = { sourceThreadId: projectedItem.sourceThreadId, runId };
 
+  const icon = busy ? (
+    <ActivityIndicator layout={SPINNER_LAYOUT} />
+  ) : (
+    <Icon name="arrow.triangle.branch" size={13} color={theme.iconSubtle} />
+  );
+  if (offersWorktree && !busy) {
+    return (
+      <View layout={FORK_BUTTON_LAYOUT}>
+        {icon}
+        <MenuOverlay
+          accessibilityTitle={m(msg("Fork from this response"))}
+          items={[
+            { id: "here", title: m(msg("Fork conversation")), group: "", on: false },
+            { id: "worktree", title: m(msg("Fork into new worktree")), group: "", on: false },
+          ]}
+          onSelect={(id) => void fork(point, id === "worktree")}
+        />
+      </View>
+    );
+  }
   return (
-    <Pressable
-      onPress={() => {
-        void fork({ sourceThreadId: projectedItem.sourceThreadId, runId });
-      }}
-      disabled={busy}
-      layout={FORK_BUTTON_LAYOUT}
-    >
-      {busy ? (
-        <ActivityIndicator layout={SPINNER_LAYOUT} />
-      ) : (
-        <Icon name="arrow.triangle.branch" size={13} color={theme.iconSubtle} />
-      )}
+    <Pressable onPress={() => void fork(point)} disabled={busy} layout={FORK_BUTTON_LAYOUT}>
+      {icon}
     </Pressable>
   );
 }
@@ -124,7 +157,10 @@ function ForkButtonAction(props: {
 export function useForkFromRun(threadRef: ScopedThreadRef) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const [busy, setBusy] = useState(false);
-  const fork = async ({ sourceThreadId, runId }: { sourceThreadId: ThreadId; runId: RunId }) => {
+  const fork = async (
+    { sourceThreadId, runId }: { sourceThreadId: ThreadId; runId: RunId },
+    newWorktree?: boolean,
+  ) => {
     if (busy) return;
     const { environmentId } = threadRef;
     const targetThreadId = ThreadId.make(randomUUID());
@@ -142,6 +178,7 @@ export function useForkFromRun(threadRef: ScopedThreadRef) {
         runId,
         title,
         creationSource: "mobile",
+        ...(newWorktree ? { newWorktree: true } : {}),
       },
     });
     if (isAtomCommandInterrupted(result)) {
