@@ -2881,17 +2881,19 @@ code {
   border-radius: 6px;
 }
 
-.composer-tiptap .composer-chip-range-selected {
-  position: relative;
-}
-
-.composer-tiptap.ProseMirror-focused .composer-chip-range-selected::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+/* Painted behind the chip, not over it: a theme's selection colour can be opaque. */
+.composer-tiptap.ProseMirror-focused .composer-chip-range-selected {
   border-radius: 6px;
   background: var(--selection-background);
-  pointer-events: none;
+}
+
+html[data-theme-id] .composer-tiptap.ProseMirror-focused .composer-chip-range-selected {
+  --context-chip-message-ink: var(--app-theme-selection-foreground);
+}
+
+/* Chromium paints the label's transparent hover underline once it is selected. */
+.composer-tiptap .composer-chip-range-selected [data-slot="context-chip-label"] {
+  text-decoration-line: none;
 }
 
 /* Rich-text task lists render as real checkboxes. Tiptap's TaskItem NodeView
