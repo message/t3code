@@ -886,7 +886,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      vellum, forest drafting paper, marine cyanotype, copper, and violet ink.
      These colors stay deliberately deep at the top edge so the white stage
      wordmark and controls retain contrast in both appearance modes. */
-  html[data-theme-id="t3-chat"] {
+  html[data-theme-id="t3-chat"],
+  [data-stage-artwork="pink"] {
     --stage-art-top: oklch(0.760675 0.141361 348.019);
     --stage-art-mid: oklch(0.588093 0.188832 353.138);
     --stage-art-bottom: oklch(0.383959 0.135096 348.656);
@@ -903,6 +904,31 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       --stage-art-secondary: oklch(0.667398 0.165674 352.549);
       --stage-art-tertiary: oklch(0.609315 0.163722 306.315);
       --stage-art-line: oklch(0.945349 0.036045 341.433);
+    }
+  }
+
+  [data-stage-artwork="color"] {
+    --stage-art-lightness-offset: 0;
+    --stage-art-top: oklch(
+      from var(--stage-art-color) calc(0.5 + l * 0.22 + var(--stage-art-lightness-offset))
+        min(c, 0.15) h
+    );
+    --stage-art-mid: oklch(
+      from var(--stage-art-color) calc(0.32 + l * 0.24 + var(--stage-art-lightness-offset))
+        min(c, 0.17) h
+    );
+    --stage-art-bottom: oklch(
+      from var(--stage-art-color) calc(0.2 + l * 0.18 + var(--stage-art-lightness-offset))
+        min(c, 0.12) h
+    );
+    --stage-art-highlight: oklch(from var(--stage-art-color) 0.94 min(c, 0.04) h);
+    --stage-art-secondary: oklch(from var(--stage-art-color) 0.74 min(c, 0.17) h);
+    --stage-art-tertiary: oklch(from var(--stage-art-color) 0.64 min(c, 0.18) h);
+    --stage-art-line: oklch(from var(--stage-art-color) 0.94 min(c, 0.04) h / 1);
+    background-color: black;
+
+    @variant dark {
+      --stage-art-lightness-offset: -0.09;
     }
   }
 
@@ -1041,7 +1067,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     html[data-theme-id="grove"],
     html[data-theme-id="ocean"],
     html[data-theme-id="ember"],
-    html[data-theme-id="iris"]
+    html[data-theme-id="iris"],
+    [data-stage-artwork="pink"],
+    [data-stage-artwork="color"]
   ) {
     --stage-art-celeste-highlight: var(--stage-art-highlight);
     --stage-art-celeste-secondary: var(--stage-art-secondary);

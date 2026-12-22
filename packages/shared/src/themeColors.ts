@@ -86,9 +86,9 @@ function formatOklchThemeColor(color: ThemeOklch, alpha = 1): string {
   return alpha < 1 ? `oklch(${body} / ${formatThemeColorNumber(alpha, 4)})` : `oklch(${body})`;
 }
 
-export function toCanonicalThemeColor(value: unknown): string | null {
+export function toCanonicalThemeColor(value: unknown, { opaque = false } = {}): string | null {
   const parsed = parseThemeColor(value);
-  return parsed ? formatOklchThemeColor(parsed.color, parsed.alpha) : null;
+  return parsed ? formatOklchThemeColor(parsed.color, opaque ? 1 : parsed.alpha) : null;
 }
 
 export function themeColorToHex(value: string): string | null {
