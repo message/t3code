@@ -82,6 +82,12 @@ or a hot update. Before judging the image, force a repaint with
 animation frames, reset it) and take the snapshot again. Saved PNGs are at
 device resolution (2x the reported size here), so scale crop coordinates.
 
+To put timeline text behind the composer (glass, overlap), the showcase turn is
+too short for a desktop viewport: `preview_resize` to about 1100×540, then
+dispatch a `wheel` event on `.messages-timeline-scroll` and set its `scrollTop`.
+A sent thread shows the context strip under the composer only with the
+`persistComposerContextStrip` client setting on.
+
 Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that
