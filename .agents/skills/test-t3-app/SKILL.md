@@ -88,6 +88,9 @@ dispatch a `wheel` event on `.messages-timeline-scroll` and set its `scrollTop`.
 A sent thread shows the context strip under the composer only with the
 `persistComposerContextStrip` client setting on.
 
+Check composer changes below 640px wide too: unfocused, the composer collapses
+there into `CollapsedComposerPromptPreview`, which draws the draft's chips itself.
+
 Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that

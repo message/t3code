@@ -2915,9 +2915,14 @@ code {
 
 /* Chromium paints the caret before a wrapped chip on the chip's line. An empty
    inline box keeps it beside the preceding text. Selected chips need a single
-   box for their outline or range highlight. */
+   box for their outline or range highlight. A quote card is a block, where the
+   empty box would be a blank line. */
 .composer-tiptap
-  span.react-renderer:not(.ProseMirror-selectednode, .composer-chip-range-selected)::before {
+  span.react-renderer:not(
+    .ProseMirror-selectednode,
+    .composer-chip-range-selected,
+    .node-composer-citation
+  )::before {
   content: "";
   display: inline-block;
 }
