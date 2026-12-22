@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   readSearchQueryHistory,
   rememberSearchQuery,
+  removeSearchQuery,
 } from "@t3tools/client-runtime/search-query-history";
 
 import { subscribeLocalStorageKey } from "./hooks/useLocalStorage";
@@ -35,6 +36,7 @@ function persistQueries(queries: ReadonlyArray<string>) {
 export const useSearchQueryHistoryStore = create<{
   readonly queries: ReadonlyArray<string>;
   readonly remember: (query: string) => void;
+  readonly remove: (query: string) => void;
   readonly clear: () => void;
 }>()((set, get) => {
   const update = (queries: ReadonlyArray<string>) => {
@@ -44,6 +46,7 @@ export const useSearchQueryHistoryStore = create<{
   return {
     queries: readQueries([]),
     remember: (query) => update(rememberSearchQuery(readQueries(get().queries), query)),
+    remove: (query) => update(removeSearchQuery(readQueries(get().queries), query)),
     clear: () => update([]),
   };
 });
