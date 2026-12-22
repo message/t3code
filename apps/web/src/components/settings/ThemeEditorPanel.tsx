@@ -31,6 +31,7 @@ import {
   parseThemeFile,
   removeCustomTheme,
   themeIdFromName,
+  toCanonicalThemeColor,
   updateThemeColorFamily,
   updateCustomTheme,
   type ThemeAppearance,
@@ -55,7 +56,7 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { getThemeRoleLabel, ThemeColorField } from "./ThemeColorPicker";
+import { getThemeRoleLabel, ThemeColorField, ThemeColorValue } from "./ThemeColorPicker";
 import { ThemeCssEditor } from "./ThemeCssEditor";
 import { SidebarSectionSpacingControl } from "./SidebarSectionSpacingControl";
 import { TimelineMinimapPositionControl } from "./TimelineMinimapPositionControl";
@@ -78,6 +79,8 @@ const SIDEBAR_HEADER_ARTWORK_LABELS = {
   none: msg("None"),
   dev: msg("Dev artwork"),
   nightly: msg("Nightly artwork"),
+  pink: msg("Pink artwork"),
+  color: msg("Custom color"),
   custom: msg("Uploaded image"),
 };
 
@@ -499,6 +502,7 @@ export function ThemeEditorPanel({
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const headerImageInputRef = useRef<HTMLInputElement>(null);
+  const headerColorBeforeEditRef = useRef<string | null>(null);
   const colorEditSnapshotRef = useRef<{
     colorsByAppearance: ThemeEditorColorsByAppearance;
     simpleColorsDirtyByAppearance: Record<ThemeAppearance, boolean>;
@@ -567,8 +571,16 @@ export function ThemeEditorPanel({
     sidebarHeaderArtwork === undefined
       ? mergeTarget?.sidebarHeaderArtwork
       : (sidebarHeaderArtwork ?? undefined);
+  const headerColor =
+    typeof artworkForSave === "object" && "color" in artworkForSave
+      ? artworkForSave.color
+      : undefined;
   const artworkChoice =
-    typeof artworkForSave === "object" ? "custom" : (artworkForSave ?? "default");
+    typeof artworkForSave === "object"
+      ? headerColor
+        ? "color"
+        : "custom"
+      : (artworkForSave ?? "default");
   const editableAppearances = editingTheme ? getThemeModes(editingTheme) : null;
 
   const appearanceLockReason = (appearance: ThemeAppearance): string | null => {
@@ -1174,7 +1186,19 @@ export function ThemeEditorPanel({
         disabled={isReadingHeaderImage}
         value={artworkChoice}
         onValueChange={(value) => {
-          if (value === "default" || value === "none" || value === "dev" || value === "nightly") {
+          if (value === "color") {
+            const color = toCanonicalThemeColor(colorsByAppearance[activeAppearance].accent, {
+              opaque: true,
+            });
+            setSidebarHeaderArtwork({ color: color ?? "#346bf1" });
+            setError(null);
+          } else if (
+            value === "default" ||
+            value === "none" ||
+            value === "dev" ||
+            value === "nightly" ||
+            value === "pink"
+          ) {
             setSidebarHeaderArtwork(value === "default" ? null : value);
             setError(null);
           }
@@ -1193,6 +1217,33 @@ export function ThemeEditorPanel({
           )}
         </SelectPopup>
       </Select>
+      {headerColor ? (
+        <div className="flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5">
+          <label
+            className="min-w-0 flex-1 truncate text-sm text-muted-foreground"
+            htmlFor="sidebar-artwork-hex"
+          >
+            {gt`Sidebar artwork color`}
+          </label>
+          <ThemeColorValue
+            inputId="sidebar-artwork-hex"
+            label={gt`Sidebar artwork`}
+            opaque
+            value={headerColor}
+            onChange={(value) => {
+              const color = toCanonicalThemeColor(value, { opaque: true });
+              if (color) setSidebarHeaderArtwork({ color });
+            }}
+            onEditStart={() => {
+              headerColorBeforeEditRef.current = headerColor;
+            }}
+            onEditCancel={() => {
+              const color = headerColorBeforeEditRef.current;
+              if (color) setSidebarHeaderArtwork({ color });
+            }}
+          />
+        </div>
+      ) : null}
       {artworkForSave && artworkForSave !== "none" ? (
         <div className="relative h-20 overflow-hidden rounded-md border border-border bg-sidebar">
           <SidebarStageBackdrop artwork={artworkForSave} />

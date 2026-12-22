@@ -356,12 +356,14 @@ function ThemeColorPickerPanel({
   committer,
   onChange,
   onPickPixel,
+  opaque,
 }: {
   label: string;
   value: string;
   committer: FrameCommitter;
   onChange: (value: string) => void;
   onPickPixel: (() => void) | undefined;
+  opaque: boolean;
 }) {
   const gt = useGT();
   const { copyToClipboard, isCopied } = useCopyToClipboard({
@@ -491,15 +493,17 @@ function ThemeColorPickerPanel({
           onChange={(h) => commitHsv({ ...hsv, h })}
           onInteractionEnd={committer.flush}
         />
-        <ColorAlphaSlider
-          label={gt`${{ label }} opacity`}
-          value={alpha}
-          color={currentColor}
-          onChange={(nextAlpha) =>
-            committer.schedule(withPickerAlpha(currentColor, nextAlpha), onChange)
-          }
-          onInteractionEnd={committer.flush}
-        />
+        {!opaque && (
+          <ColorAlphaSlider
+            label={gt`${{ label }} opacity`}
+            value={alpha}
+            color={currentColor}
+            onChange={(nextAlpha) =>
+              committer.schedule(withPickerAlpha(currentColor, nextAlpha), onChange)
+            }
+            onInteractionEnd={committer.flush}
+          />
+        )}
         <div className="grid gap-1.5">
           <ToggleGroup
             aria-label={gt`Color format`}
@@ -538,20 +542,22 @@ function ThemeColorPickerPanel({
               </div>
             ) : (
               <div
-                className="grid min-w-0 flex-1 grid-cols-4 gap-2"
+                className={cn("grid min-w-0 flex-1 gap-2", opaque ? "grid-cols-3" : "grid-cols-4")}
                 onPasteCapture={(event) => {
                   if (commitTextColor(event.clipboardData.getData("text"))) event.preventDefault();
                 }}
               >
-                {channels.map(({ channel, value, onChange }) => (
-                  <PickerChannelField
-                    key={channel.id}
-                    roleLabel={label}
-                    channel={channel}
-                    value={value}
-                    onChange={onChange}
-                  />
-                ))}
+                {channels
+                  .filter(({ channel }) => !opaque || channel.id !== "a")
+                  .map(({ channel, value, onChange }) => (
+                    <PickerChannelField
+                      key={channel.id}
+                      roleLabel={label}
+                      channel={channel}
+                      value={value}
+                      onChange={onChange}
+                    />
+                  ))}
               </div>
             )}
             <SharedTooltipTrigger
@@ -581,6 +587,7 @@ function ThemeColorPicker({
   onEditStart,
   onEditCancel,
   onInteract,
+  opaque,
 }: {
   label: string;
   value: string;
@@ -588,6 +595,7 @@ function ThemeColorPicker({
   onEditStart?: () => void;
   onEditCancel?: () => void;
   onInteract?: () => void;
+  opaque: boolean;
 }) {
   const gt = useGT();
   const [committer] = useState(createFrameCommitter);
@@ -703,10 +711,81 @@ function ThemeColorPicker({
             if (!cancelledRef.current) onChange(nextValue);
           }}
           onPickPixel={captureThemePixel || EyeDropper ? pickPixel : undefined}
+          opaque={opaque}
           value={value}
         />
       </PopoverPopup>
     </Popover>
+  );
+}
+
+export function ThemeColorValue({
+  label,
+  inputId,
+  value,
+  onChange,
+  onEditStart,
+  onEditCancel,
+  onSelect,
+  opaque = false,
+}: {
+  label: string;
+  inputId: string;
+  value: string;
+  onChange: (value: string) => void;
+  onEditStart: () => void;
+  onEditCancel: () => void;
+  onSelect?: (() => void) | undefined;
+  opaque?: boolean;
+}) {
+  const gt = useGT();
+  const isColorValue = isThemeColor(value);
+  const swatchValue = isColorValue ? value : "#000000";
+  const editorValue = value.trim().toLowerCase().startsWith("oklch(")
+    ? (themeColorToHex(value) ?? value)
+    : value;
+  // While focused the input shows the typed text, not the committed value: a guided palette
+  // rewrites the committed color, and echoing that mid-edit would replace the user's keystrokes.
+  const [hexDraft, setHexDraft] = useState<string | null>(null);
+  const hexText = hexDraft ?? editorValue;
+
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-2">
+      <ThemeColorPicker
+        label={label}
+        onChange={onChange}
+        onEditCancel={onEditCancel}
+        onEditStart={onEditStart}
+        onInteract={() => onSelect?.()}
+        opaque={opaque}
+        value={swatchValue}
+      />
+      <Input
+        aria-invalid={!isThemeColor(hexText)}
+        aria-label={gt`${{ label }} hex value`}
+        className="w-28 shrink-0"
+        font="mono"
+        id={inputId}
+        nativeInput
+        onBlur={() => {
+          if (hexDraft !== null && isShortHexColor(hexDraft)) onChange(hexDraft);
+          setHexDraft(null);
+        }}
+        onChange={(event) => {
+          const nextValue = event.currentTarget.value;
+          setHexDraft(nextValue);
+          // Shorthand is usually a longer hex mid-deletion, so commit it on blur instead.
+          if (!isShortHexColor(nextValue)) onChange(nextValue);
+        }}
+        onFocus={() => {
+          setHexDraft(editorValue);
+          onSelect?.();
+        }}
+        onPointerDown={onSelect}
+        size="compact"
+        value={hexText}
+      />
+    </div>
   );
 }
 
@@ -734,15 +813,6 @@ export const ThemeColorField = memo(function ThemeColorField({
   const gt = useGT();
   const messages = useMessages();
   const label = customLabel ?? getThemeRoleLabel(role, messages);
-  const isColorValue = isThemeColor(value);
-  const swatchValue = isColorValue ? value : "#000000";
-  const editorValue = value.trim().toLowerCase().startsWith("oklch(")
-    ? (themeColorToHex(value) ?? value)
-    : value;
-  // While focused the input shows the typed text, not the committed value: a guided palette
-  // rewrites the committed color, and echoing that mid-edit would replace the user's keystrokes.
-  const [hexDraft, setHexDraft] = useState<string | null>(null);
-  const hexText = hexDraft ?? editorValue;
 
   return (
     <div
@@ -766,41 +836,15 @@ export const ThemeColorField = memo(function ThemeColorField({
         }
         label={selected ? gt`Hide where ${{ label }} is used` : gt`Show where ${{ label }} is used`}
       />
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <ThemeColorPicker
-          label={label}
-          onChange={(nextValue) => onChange(role, nextValue)}
-          onEditCancel={() => onEditCancel?.(role)}
-          onEditStart={() => onEditStart?.(role)}
-          onInteract={() => onSelect?.(role)}
-          value={swatchValue}
-        />
-        <Input
-          aria-invalid={!isThemeColor(hexText)}
-          aria-label={gt`${{ label }} hex value`}
-          className="w-28 shrink-0"
-          font="mono"
-          id={`${role}-hex`}
-          nativeInput
-          onBlur={() => {
-            if (hexDraft !== null && isShortHexColor(hexDraft)) onChange(role, hexDraft);
-            setHexDraft(null);
-          }}
-          onChange={(event) => {
-            const nextValue = event.currentTarget.value;
-            setHexDraft(nextValue);
-            // Shorthand is usually a longer hex mid-deletion, so commit it on blur instead.
-            if (!isShortHexColor(nextValue)) onChange(role, nextValue);
-          }}
-          onFocus={() => {
-            setHexDraft(editorValue);
-            onSelect?.(role);
-          }}
-          onPointerDown={() => onSelect?.(role)}
-          size="compact"
-          value={hexText}
-        />
-      </div>
+      <ThemeColorValue
+        label={label}
+        inputId={`${role}-hex`}
+        onChange={(nextValue) => onChange(role, nextValue)}
+        onEditCancel={() => onEditCancel?.(role)}
+        onEditStart={() => onEditStart?.(role)}
+        onSelect={() => onSelect?.(role)}
+        value={value}
+      />
     </div>
   );
 });

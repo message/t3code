@@ -49,8 +49,12 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function parseThemeSidebarHeaderArtwork(
   value: unknown,
 ): ThemeSidebarHeaderArtwork | undefined {
-  if (value === "none" || value === "dev" || value === "nightly") return value;
-  if (!isRecord(value) || typeof value.image !== "string") return undefined;
+  if (value === "none" || value === "dev" || value === "nightly" || value === "pink") return value;
+  if (!isRecord(value)) return undefined;
+  if (typeof value.image !== "string") {
+    const color = toCanonicalThemeColor(value.color, { opaque: true });
+    return color ? { color } : undefined;
+  }
   const comma = value.image.indexOf(",");
   const header = value.image.slice(0, comma);
   const data = value.image.slice(comma + 1);

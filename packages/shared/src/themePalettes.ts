@@ -114,7 +114,13 @@ export type ThemeSyntax = Readonly<
     Readonly<{ color?: string; font_style?: "italic" | "normal"; font_weight?: 400 | 700 }>
   >
 >;
-export type ThemeSidebarHeaderArtwork = "none" | "dev" | "nightly" | Readonly<{ image: string }>;
+export type ThemeSidebarHeaderArtwork =
+  | "none"
+  | "dev"
+  | "nightly"
+  | "pink"
+  | Readonly<{ color: string }>
+  | Readonly<{ image: string }>;
 
 export type ThemeDefinition = Readonly<{
   id: string;

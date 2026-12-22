@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import type { ThemeSidebarHeaderArtwork } from "@t3tools/shared/themePalettes";
-import { useId, useSyncExternalStore } from "react";
+import { useId, useSyncExternalStore, type CSSProperties } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
@@ -89,14 +89,18 @@ export function SidebarStageBackdrop({
 }: {
   artwork: Exclude<ThemeSidebarHeaderArtwork, "none">;
 }) {
+  const image = typeof artwork === "object" && "image" in artwork ? artwork.image : undefined;
+  const color = typeof artwork === "object" && "color" in artwork ? artwork.color : undefined;
   return (
     <div
       aria-hidden
+      data-stage-artwork={color ? "color" : artwork === "pink" ? "pink" : undefined}
       className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
+      style={color ? ({ "--stage-art-color": color } as CSSProperties) : undefined}
     >
-      {typeof artwork === "object" ? (
+      {image ? (
         <div className="relative size-full bg-black">
-          <img src={artwork.image} alt="" className="size-full object-cover" draggable={false} />
+          <img src={image} alt="" className="size-full object-cover" draggable={false} />
           <div className="absolute inset-0 bg-black/55" />
         </div>
       ) : artwork === "nightly" ? (
