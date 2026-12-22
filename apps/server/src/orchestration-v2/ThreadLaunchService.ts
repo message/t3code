@@ -159,6 +159,8 @@ type PreparationInput = Pick<
 > & {
   readonly reusedWorktree?: { readonly baseRef: string };
   readonly requireRequestedBase?: boolean;
+  /** Fetch this branch, instead of working one out from the base ref's name. */
+  readonly baseRemote?: { readonly remoteName: string; readonly branchName: string };
   /** Set when an agent asked for this run, with the thread it asked from if it has one. */
   readonly askedByAgent?: { readonly threadId: ThreadId | undefined };
 };
@@ -850,12 +852,13 @@ const make = Effect.gen(function* () {
         let baseRefName = requestedBaseRef;
         const remote =
           input.workspaceStrategy.startFromOrigin === true && projectIsRepository
-            ? yield* git
+            ? (input.baseRemote ??
+              (yield* git
                 .resolveWorktreeBaseRemote({
                   cwd: project.workspaceRoot,
                   refName: input.workspaceStrategy.baseRef,
                 })
-                .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId)))
+                .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId)))))
             : null;
         const shouldFetch = remote !== null;
         yield* setupTracker.stageStatus(threadId, "fetch", shouldFetch ? "running" : "skipped");
@@ -1620,22 +1623,19 @@ const make = Effect.gen(function* () {
           ? null
           : yield* git.resolvePrimaryRemoteName(cwd).pipe(Effect.orElseSucceed(() => null));
       let baseRef: string;
+      let baseRemote: PreparationInput["baseRemote"];
       if (cwd !== undefined && remoteName !== null) {
-        const defaultBranchName = git
+        // Ask the remote: `<remote>/HEAD` can be missing or name a former default branch.
+        yield* Effect.interruptible(
+          git.fetchRemote({ cwd, remoteName }).pipe(Effect.mapError(failed)),
+        );
+        const defaultBranch = yield* git
           .resolveDefaultBranchName(cwd, remoteName)
           .pipe(Effect.mapError(failed));
-        let defaultBranch = yield* defaultBranchName;
-        if (defaultBranch === null) {
-          // `git remote add` writes no `<remote>/HEAD`; fetching the remote does.
-          yield* Effect.interruptible(
-            git.fetchRemote({ cwd, remoteName }).pipe(Effect.mapError(failed)),
-          );
-          defaultBranch = yield* defaultBranchName;
-        }
         if (defaultBranch === null) {
           return yield* failed(`Could not find the default branch of remote ${remoteName}.`);
         }
-        // Qualified, because a bare `main` would follow the local branch's upstream.
+        baseRemote = { remoteName, branchName: defaultBranch };
         baseRef = `${remoteName}/${defaultBranch}`;
       } else {
         // Without a remote the fork starts from what the project has checked out.
@@ -1673,6 +1673,7 @@ const make = Effect.gen(function* () {
             ...input,
             commandId: preparationId,
             requireRequestedBase: true,
+            ...(baseRemote === undefined ? {} : { baseRemote }),
             ...(target.linkOrigin === undefined ? {} : { linkOrigin: target.linkOrigin }),
             ...(requesterThreadId !== undefined
               ? { askedByAgent: { threadId: requesterThreadId } }
