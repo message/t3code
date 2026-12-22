@@ -287,7 +287,11 @@ export function AssistantCitationChip({
       draftCommentRef.current = comment;
       if (settleDraft(reason)) commentEditor?.onOpenChange(false);
     });
-    return !finishing && settleDraft(reason);
+    if (finishing) return false;
+    const closing = settleDraft(reason);
+    // Failed or still starting dictation would otherwise move to the window-wide indicator.
+    if (closing) editorRef.current?.cancelDictation();
+    return closing;
   };
   // The timeline virtualizes rows, so a vanished source is routine; the user may still be typing.
   const onSourceUnavailable = useEffectEvent(() => {
@@ -419,7 +423,8 @@ export function AssistantCitationChip({
               }
               ref={commentPopupRef}
               aria-label={gt`Edit citation comment`}
-              width="md"
+              // Wide enough for the recording capsule to share a row with Cancel, Save and Send.
+              width="lg"
               padding="compact"
               onPointerDown={(event) => event.stopPropagation()}
             >

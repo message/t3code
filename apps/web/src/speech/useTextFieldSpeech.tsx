@@ -79,12 +79,15 @@ export function TextFieldSpeechControls({
   disabled = false,
   size = "compact",
   inlineMeter = false,
+  errorInline = false,
 }: {
   speech: TextFieldSpeech;
   disabled?: boolean;
   size?: "default" | "compact";
   /** True when the editor renders its own inline caret meter (e.g. Tiptap question rounds). */
   inlineMeter?: boolean;
+  /** For a host that clips overflow, such as a popover: the error takes its own row. */
+  errorInline?: boolean;
 }) {
   const gt = useGT();
   const showCapsuleMeter =
@@ -113,6 +116,7 @@ export function TextFieldSpeechControls({
             shortcutLabel={speech.shortcutLabel}
             holdsSpace
             canRetry={!disabled}
+            errorInline={errorInline}
             disabled={disabled}
             onStart={() => void speech.start()}
             onPrewarm={speech.prewarm}
