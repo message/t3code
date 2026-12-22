@@ -1,4 +1,7 @@
-import { rememberSearchQuery } from "@t3tools/client-runtime/search-query-history";
+import {
+  rememberSearchQuery,
+  removeSearchQuery,
+} from "@t3tools/client-runtime/search-query-history";
 
 import { readPreferences, savePreferences } from "../../state/preferences.ts";
 
@@ -14,6 +17,12 @@ export function rememberThreadSearch(query: string): void {
   const trimmed = query.trim();
   if (trimmed === "" || history[0] === trimmed) return;
   void savePreferences({ threadSearchHistory: rememberSearchQuery(history, trimmed) });
+}
+
+export function removeThreadSearch(query: string): void {
+  void savePreferences({
+    threadSearchHistory: removeSearchQuery(readPreferences().threadSearchHistory, query),
+  });
 }
 
 /** apps/mobile remembers a search when one of its results is opened. */

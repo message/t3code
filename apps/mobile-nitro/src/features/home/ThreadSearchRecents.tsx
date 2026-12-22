@@ -5,6 +5,7 @@ import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { SwipeActions } from "../../ui/SwipeActions.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
 
@@ -14,6 +15,7 @@ export function ThreadSearchRecents(props: {
   /** In the sidebar it takes the drawer's gutter and muted colour, like the rows it replaces. */
   readonly sidebarPane: boolean;
   readonly onSelect: (query: string) => void;
+  readonly onRemove: (query: string) => void;
   readonly onClear: () => void;
 }) {
   const theme = useTheme();
@@ -31,23 +33,39 @@ export function ThreadSearchRecents(props: {
     >
       <ScrollViewContent layout={{ paddingTop: (ios ? insets.top : 0) + 8, paddingBottom: 24 }}>
         {props.searches.map((query) => (
-          <Pressable key={query} onPress={() => props.onSelect(query)}>
-            <View
-              layout={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                minHeight: 38,
-                paddingLeft: horizontalPadding,
-                paddingRight: horizontalPadding,
-              }}
-            >
-              <Text fontSize={16} color={color} numberOfLines={1} layout={{ flex: 1 }}>
-                {query}
-              </Text>
-              {ios ? <Icon name="arrow.up.left" size={14} color={color} opacity={0.6} /> : null}
-            </View>
-          </Pressable>
+          <SwipeActions
+            key={query}
+            resetKey={query}
+            background={props.sidebarPane ? theme.drawer : theme.screen}
+            actions={[
+              {
+                id: "remove",
+                title: m(msg({ context: "verb, remove a recent search" })`Remove`),
+                accessibilityLabel: m(msg`Remove search ${{ query }} from history`),
+                systemImage: "xmark",
+                tone: "danger",
+              },
+            ]}
+            onAction={() => props.onRemove(query)}
+          >
+            <Pressable onPress={() => props.onSelect(query)}>
+              <View
+                layout={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 38,
+                  paddingLeft: horizontalPadding,
+                  paddingRight: horizontalPadding,
+                }}
+              >
+                <Text fontSize={16} color={color} numberOfLines={1} layout={{ flex: 1 }}>
+                  {query}
+                </Text>
+                {ios ? <Icon name="arrow.up.left" size={14} color={color} opacity={0.6} /> : null}
+              </View>
+            </Pressable>
+          </SwipeActions>
         ))}
         <View
           layout={{

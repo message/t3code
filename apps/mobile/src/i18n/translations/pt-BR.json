@@ -596,6 +596,8 @@
   ],
   "1c4e9b198e796a3b": "Lista",
   "ec7b0cdfbad3781b": "Pesquisas recentes",
+  "7ef5064d1f08da78": "Remover",
+  "f685e2d3fae450c2": ["Remover a busca “", ["query"], "” do histórico"],
   "864ca44018ff0359": "Limpar histórico de pesquisa",
   "9b5fb6b0463a9e37": "Ambiente",
   "51bac5d7ec223674": "Todos os ambientes",

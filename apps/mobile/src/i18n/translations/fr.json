@@ -603,6 +603,8 @@
   ],
   "1c4e9b198e796a3b": "Liste",
   "ec7b0cdfbad3781b": "Recherches récentes",
+  "7ef5064d1f08da78": "Supprimer",
+  "f685e2d3fae450c2": ["Supprimer la recherche « ", ["query"], " » de l’historique"],
   "864ca44018ff0359": "Effacer l'historique de recherche",
   "9b5fb6b0463a9e37": "Environnement",
   "51bac5d7ec223674": "Tous les environnements",

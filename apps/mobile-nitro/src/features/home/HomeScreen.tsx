@@ -182,6 +182,7 @@ import {
   rememberActiveThreadSearch,
   rememberThreadSearch,
   setActiveThreadSearch,
+  removeThreadSearch,
 } from "./threadSearchHistory.ts";
 import {
   ENVIRONMENT_MACHINE_SYMBOLS,
@@ -1786,6 +1787,7 @@ function ChatsContent() {
             searches={searchHistory}
             sidebarPane={inSidebar}
             onSelect={searchField.setText}
+            onRemove={removeThreadSearch}
             onClear={() => void savePreferences({ threadSearchHistory: [] })}
           />
         </View>

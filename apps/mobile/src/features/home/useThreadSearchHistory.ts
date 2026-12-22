@@ -1,5 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { rememberSearchQuery } from "@t3tools/client-runtime/search-query-history";
+import {
+  rememberSearchQuery,
+  removeSearchQuery,
+} from "@t3tools/client-runtime/search-query-history";
 import { AsyncResult } from "effect/reactivity";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -23,8 +26,15 @@ export function useThreadSearchHistory() {
     ? (preferences.value.threadSearchHistory ?? [])
     : [];
   const save = useAtomCommand(saveMobilePreferences);
+  const remove = (query: string) => {
+    void save({
+      transform: (current) => ({
+        threadSearchHistory: removeSearchQuery(current.threadSearchHistory ?? [], query),
+      }),
+    });
+  };
   const clear = () => {
     void save({ threadSearchHistory: [] });
   };
-  return { queries, clear };
+  return { queries, remove, clear };
 }

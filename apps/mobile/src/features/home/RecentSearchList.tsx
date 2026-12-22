@@ -24,7 +24,7 @@ export function RecentSearchList(props: {
   readonly contentContainerStyle?: StyleProp<ViewStyle>;
 }) {
   const gt = useGT();
-  const { queries, clear } = useThreadSearchHistory();
+  const { queries, remove, clear } = useThreadSearchHistory();
   if (!props.active || queries.length === 0) return null;
 
   const horizontalPadding = Platform.OS === "ios" && props.surface !== "drawer" ? 30 : 20;
@@ -53,44 +53,53 @@ export function RecentSearchList(props: {
         contentContainerStyle={props.contentContainerStyle}
       >
         {queries.map((query) => (
-          <Pressable
-            key={query}
-            accessibilityRole="button"
-            accessibilityLabel={query}
-            onPress={() => props.onSelect(query)}
-            className={pressedClassName}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              minHeight: 38,
-              paddingHorizontal: horizontalPadding,
-            }}
-          >
-            <AppText
-              numberOfLines={1}
-              className={cn(
-                "flex-1 text-base",
-                props.surface === "drawer"
-                  ? "text-drawer-foreground-muted"
-                  : "text-foreground-muted",
-              )}
-            >
-              {query}
-            </AppText>
-            <View
+          <View key={query} className="flex-row" style={{ paddingEnd: horizontalPadding - 12 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={query}
+              onPress={() => props.onSelect(query)}
+              className={cn("min-w-0 flex-1", pressedClassName)}
               style={{
-                opacity: 0.6,
-                ...(I18nManager.isRTL ? { transform: [{ scaleX: -1 }] } : undefined),
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                minHeight: 44,
+                paddingStart: horizontalPadding,
               }}
             >
-              <SymbolView
-                name="arrow.up.left"
-                size={Platform.OS === "ios" ? 14 : 16}
-                tintColorClassName="accent-icon"
-              />
-            </View>
-          </Pressable>
+              <AppText
+                numberOfLines={1}
+                className={cn(
+                  "flex-1 text-base",
+                  props.surface === "drawer"
+                    ? "text-drawer-foreground-muted"
+                    : "text-foreground-muted",
+                )}
+              >
+                {query}
+              </AppText>
+              <View
+                style={{
+                  opacity: 0.6,
+                  ...(I18nManager.isRTL ? { transform: [{ scaleX: -1 }] } : undefined),
+                }}
+              >
+                <SymbolView
+                  name="arrow.up.left"
+                  size={Platform.OS === "ios" ? 14 : 16}
+                  tintColorClassName="accent-icon"
+                />
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Remove search ${{ query }} from history`}
+              onPress={() => remove(query)}
+              className={cn("size-11 items-center justify-center rounded-full", pressedClassName)}
+            >
+              <SymbolView name="xmark" size={14} tintColorClassName="accent-icon-muted" />
+            </Pressable>
+          </View>
         ))}
         <View style={{ marginTop: 8, paddingHorizontal: horizontalPadding }}>
           <Pressable
