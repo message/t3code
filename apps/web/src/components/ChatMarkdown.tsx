@@ -20,7 +20,13 @@ import {
   markdownImageSizeKey,
 } from "@t3tools/shared/markdownLinks";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
-import { isHostPath, isWindowsDrivePath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import {
+  isHostPath,
+  isWindowsDrivePath,
+  normalizeProjectPathForDispatch,
+  resolveWorkspaceFilePath,
+  workspaceRelativeFilePath,
+} from "@t3tools/shared/path";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import {
   AuthFilesystemReadScope,
@@ -60,6 +66,7 @@ import {
   type ServerConfig,
   type ScopedThreadRef,
   type ThreadPullRequestKey,
+  type RunId,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
@@ -169,6 +176,18 @@ import {
   rewriteMarkdownFileUriHref,
   type MarkdownFileLinkMeta,
 } from "../markdown-links";
+import {
+  LINE_PREVIEW_TAG,
+  lineReferenceKey,
+  planLineReferences,
+  type LineRange,
+  type LineReferencePlan,
+} from "../markdown/lineReferences";
+import {
+  LineReferencePreview,
+  PreviewedFileChip,
+  type LineReferenceSource,
+} from "./chat/LineReferencePreview";
 import {
   markdownFileCopyPaths,
   markdownFileEditorTarget,
@@ -323,6 +342,11 @@ interface ChatMarkdownProps {
   /** The change request's repository, when it can differ from the checkout at `cwd`. */
   sourceControlMediaRepository?: string | undefined;
   headingLevelOffset?: number | undefined;
+  /**
+   * Set for an agent's answer, to the run that wrote it: with the setting on, the lines it
+   * references are shown under the paragraph, as that run's diff where it changed them.
+   */
+  answerRunId?: RunId | null | undefined;
 }
 
 export interface ChatMarkdownContextReference {
@@ -465,7 +489,7 @@ type MarkdownComponents = {
   [Tag in keyof React.JSX.IntrinsicElements]?: React.ComponentType<
     React.JSX.IntrinsicElements[Tag] & { node?: HastElement | undefined }
   >;
-};
+} & { [LINE_PREVIEW_TAG]?: React.ComponentType<{ node?: HastElement | undefined }> };
 
 // react-markdown's defaultUrlTransform: relative URLs, and absolute ones with a safe protocol.
 const SAFE_PROTOCOL = /^(?:https?|ircs?|mailto|xmpp)$/i;
@@ -761,13 +785,16 @@ function resolveFileLinkSources(
     const meta = resolveInlineCodeFileLinkMeta(span, cwd, imageBaseDir ?? cwd, homeDirectory);
     if (meta) inlineCodeFileLinkMetaByText.set(span, meta);
   }
-  const fileLinkParentSuffixByPath = buildFileLinkParentSuffixByPath([
-    ...[...markdownFileLinkMetaByHref.values()].map((meta) => meta.filePath),
-    // Inline `C:\x` that MarkdownCode keeps as code is not a chip, so it takes no part in naming.
-    ...[...inlineCodeFileLinkMetaByText.values()].flatMap((meta) =>
-      windowsDrivePaths === false && isWindowsDrivePath(meta.filePath) ? [] : [meta.filePath],
-    ),
-  ]);
+  const fileLinkParentSuffixByPath = buildFileLinkParentSuffixByPath(
+    [
+      ...[...markdownFileLinkMetaByHref.values()].map((meta) => meta.filePath),
+      // Inline `C:\x` that MarkdownCode keeps as code is not a chip, so it takes no part in naming.
+      ...[...inlineCodeFileLinkMetaByText.values()].flatMap((meta) =>
+        windowsDrivePaths === false && isWindowsDrivePath(meta.filePath) ? [] : [meta.filePath],
+      ),
+    ],
+    cwd,
+  );
   return { markdownFileLinkMetaByHref, inlineCodeFileLinkMetaByText, fileLinkParentSuffixByPath };
 }
 
@@ -795,6 +822,7 @@ function useChatMarkdownState(
     sourceControlMedia = false,
     sourceControlMediaRepository,
     extensions,
+    answerRunId,
   }: ChatMarkdownProps,
   streamingBlocks: MarkdownStreamBlocks | null | undefined,
 ) {
@@ -1045,6 +1073,9 @@ function useChatMarkdownState(
   // Subscribe so hydrated settings apply before the anchor synchronously decides whether to intercept _blank.
   const linkTargetPreference = useClientSettings((settings) => settings.browserLinkTarget);
   const mathEnabled = useClientSettings((settings) => settings.mathRenderingEnabled);
+  const lineReferencePreviewsEnabled = useClientSettings(
+    (settings) => settings.lineReferencePreviewsEnabled,
+  );
   // Keyed by the file links found, not the text, so streamed text that adds none keeps the
   // renderer context, and every block reading it, unchanged.
   // A template literal marks the key as a string, so the compiler memoizes the maps on its value.
@@ -1126,7 +1157,10 @@ function useChatMarkdownState(
       openPreview,
     });
   };
-  const findWorkspaceFileMatch = async (fileLinkMeta: MarkdownFileLinkMeta) => {
+  const findWorkspaceFileMatch = async (
+    fileLinkMeta: MarkdownFileLinkMeta,
+    { otherProjects = true } = {},
+  ) => {
     const workspaceRelativePath = fileLinkMeta.workspaceLookupPath;
     if (
       !workspaceRelativePath ||
@@ -1168,6 +1202,7 @@ function useChatMarkdownState(
     if (ownMatch !== null) return ownMatch;
     const threadProjectId = threadRef ? readThreadShell(threadRef)?.projectId : undefined;
     const otherRoots = projects.flatMap((project) =>
+      otherProjects &&
       project.environmentId === environmentId &&
       project.id !== threadProjectId &&
       project.workspaceRoot !== cwd
@@ -1304,6 +1339,8 @@ function useChatMarkdownState(
     mediaSource?: string,
     // A link's own descriptive label, which then renders as the link instead of a chip.
     linkLabel?: ReactNode,
+    // The block under the paragraph shows the line. ponytail: thread find still counts `:line`.
+    omitLine = false,
   ) => {
     const resolveHostPath = () =>
       resolveMarkdownFileHostPath({
@@ -1344,7 +1381,7 @@ function useChatMarkdownState(
         label={fileLinkLabel(
           {
             path: fileLinkMeta.filePath,
-            ...(fileLinkMeta.line !== undefined ? { line: fileLinkMeta.line } : {}),
+            ...(fileLinkMeta.line !== undefined && !omitLine ? { line: fileLinkMeta.line } : {}),
             ...(fileLinkMeta.column !== undefined ? { column: fileLinkMeta.column } : {}),
             ...(fileLinkMeta.endLine !== undefined ? { endLine: fileLinkMeta.endLine } : {}),
           },
@@ -1516,7 +1553,47 @@ function useChatMarkdownState(
         }
       : null;
 
+  // A block shows code unasked, so it never comes from a project the answer was not about.
+  const lineReferenceSource: LineReferenceSource | null =
+    cwd && environmentId !== null
+      ? {
+          environmentId,
+          cwd,
+          findWorkspaceFileMatch: async (meta) => {
+            const path = await findWorkspaceFileMatch(meta, { otherProjects: false });
+            if (path === null) return null;
+            if (!isHostPath(path)) return { cwd, path };
+            // The server follows a host path wherever its links lead, so an agent's file is read
+            // from that agent's folder, where a link leaving it shows.
+            const roots = await Promise.all(
+              (agentDirectories?.() ?? []).map((group) =>
+                Promise.resolve()
+                  .then(group)
+                  .catch(() => []),
+              ),
+            );
+            // The deepest folder first: an outer one reads a linked inner folder as leaving it.
+            for (const root of roots
+              .flat()
+              .map(normalizeProjectPathForDispatch)
+              .sort((a, b) => b.length - a.length)) {
+              const relative = workspaceRelativeFilePath(path, root);
+              if (relative === null) continue;
+              // A folder named `~` reads as the home directory, so it gets no code.
+              return isHostPath(relative) ? null : { cwd: root, path: relative };
+            }
+            return null;
+          },
+        }
+      : null;
+  // Another folder's paths mean nothing in this thread's turn diffs.
+  const diffThreadRef = threadRef && cwd === threadPanelRoot(threadRef) ? threadRef : null;
+
   const componentState = {
+    answerRunId,
+    diffThreadRef,
+    lineReferencePreviewsEnabled,
+    lineReferenceSource,
     agentDirectories,
     canOperateHost,
     canOperatePreview,
@@ -1582,6 +1659,17 @@ const ChatMarkdownRendererContext = React.createContext<
 
 // Isolate streamed source text from the renderer context; only offset-based renderers need it.
 const ChatMarkdownTextContext = React.createContext("");
+const LineReferencePlanContext = React.createContext<LineReferencePlan | null>(null);
+/** Where the block being rendered starts in the message; its positions count from there. */
+const MarkdownOffsetContext = React.createContext(0);
+
+/** Whether the block under this file chip's paragraph shows the line it names. */
+function useLineShownBelow(node: HastElement | undefined): boolean {
+  const plan = use(LineReferencePlanContext);
+  const offset = use(MarkdownOffsetContext);
+  const chip = node?.properties.dataLineChip;
+  return chip !== undefined && plan?.chips.has(lineReferenceKey(offset, chip)) === true;
+}
 
 // A quote card is a block. These say nothing else shares its paragraph or list item on that side.
 const LIST_MARKER = String.raw`(?:[-*+]|\d+[.)])[ \t]+`;
@@ -1623,8 +1711,10 @@ function MarkdownCode({
     fileLinkChip,
     gitInlineContext,
     windowsDrivePaths,
+    lineReferenceSource,
   } = use(ChatMarkdownRendererContext);
   const inMarkdownLink = use(MarkdownLinkContext);
+  const lineShownBelow = useLineShownBelow(node);
   if (node?.properties?.dataInlineCode != null) {
     const codeText = nodeToPlainText(children);
     const fileLinkMeta =
@@ -1636,11 +1726,21 @@ function MarkdownCode({
       fileLinkMeta &&
       (windowsDrivePaths !== false || !isWindowsDrivePath(fileLinkMeta.filePath))
     ) {
-      return fileLinkChip(
-        fileLinkMeta,
-        `\`${codeText}\``,
-        true,
-        inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+      const chip = (omitLine: boolean) =>
+        fileLinkChip(
+          fileLinkMeta,
+          `\`${codeText}\``,
+          true,
+          inlineCodeFilePathCandidate(codeText) ?? codeText.trim(),
+          undefined,
+          omitLine,
+        );
+      return lineShownBelow && lineReferenceSource ? (
+        <PreviewedFileChip meta={fileLinkMeta} source={lineReferenceSource}>
+          {chip}
+        </PreviewedFileChip>
+      ) : (
+        chip(false)
       );
     }
     const bareName = bareInlineCodeFileName(codeText);
@@ -1976,8 +2076,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       renderContextReference,
       windowsDrivePaths,
+      lineReferenceSource,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
+    const lineShownBelow = useLineShownBelow(node);
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;
@@ -2328,6 +2430,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const start = node?.position?.start.offset;
     const end = node?.position?.end.offset;
     const source = start !== undefined && end !== undefined ? text.slice(start, end) : "";
+    // A `:12` written after a file link, which stays as written and only becomes clickable.
+    if (node?.properties.dataLineReference !== undefined) {
+      const written = node.children[0];
+      const tick = written?.type === "element" && written.tagName === "code" ? "`" : "";
+      return fileLinkChip(fileLinkMeta, `${tick}${label}${tick}`, false, undefined, children);
+    }
     const copyMarkdown =
       source.startsWith("[") && source.includes("](")
         ? source
@@ -2336,13 +2444,59 @@ const CHAT_MARKDOWN_COMPONENTS = {
     // Path, blank, and image-only labels render as a chip; any other label is the link itself.
     const labelledWithFile = isMarkdownFileLinkLabel(label, normalizedHref);
     // Media previews resolve the parsed host path; they do not understand the sandbox: scheme.
-    return fileLinkChip(
-      fileLinkMeta,
-      copyMarkdown,
-      labelledWithFile,
-      parseMarkdownSandboxFileLink(normalizedHref) ? undefined : normalizedHref,
-      labelledWithFile ? undefined : children,
+    const chip = (omitLine: boolean) =>
+      fileLinkChip(
+        fileLinkMeta,
+        copyMarkdown,
+        labelledWithFile,
+        parseMarkdownSandboxFileLink(normalizedHref) ? undefined : normalizedHref,
+        labelledWithFile ? undefined : children,
+        omitLine,
+      );
+    return lineShownBelow && lineReferenceSource && labelledWithFile ? (
+      <PreviewedFileChip meta={fileLinkMeta} source={lineReferenceSource}>
+        {chip}
+      </PreviewedFileChip>
+    ) : (
+      chip(false)
     );
+  },
+  [LINE_PREVIEW_TAG]: function MarkdownLinePreview({ node }) {
+    const {
+      answerRunId,
+      cwd,
+      diffThreadRef,
+      homeDirectory,
+      imageBaseDir,
+      lineReferenceSource,
+      markdownFileLinkMetaByHref,
+    } = use(ChatMarkdownRendererContext);
+    const plan = use(LineReferencePlanContext);
+    const offset = use(MarkdownOffsetContext);
+    const hrefs = plan?.blocks.get(lineReferenceKey(offset, node?.properties.dataPreview));
+    if (!hrefs || !lineReferenceSource) return null;
+    // Lines of one file share a block.
+    const files = new Map<string, { meta: MarkdownFileLinkMeta; ranges: LineRange[] }>();
+    for (const href of hrefs) {
+      const key = normalizeMarkdownLinkHrefKey(href);
+      const meta =
+        markdownFileLinkMetaByHref.get(key) ??
+        resolveMarkdownFileLinkMeta(key, cwd, imageBaseDir ?? cwd, homeDirectory);
+      if (meta?.line === undefined) continue;
+      const file = files.get(meta.filePath) ?? { meta, ranges: [] };
+      file.ranges.push({ line: meta.line, endLine: meta.endLine });
+      files.set(meta.filePath, file);
+    }
+    return [...files.values()].map(({ meta, ranges }) => (
+      <LineReferencePreview
+        key={meta.filePath}
+        meta={meta}
+        ranges={ranges}
+        source={lineReferenceSource}
+        threadRef={diffThreadRef}
+        runId={answerRunId ?? null}
+      />
+    ));
   },
   code: MarkdownCode,
   img: function MarkdownImage({ node, title, src, alt, ...props }) {
@@ -2753,7 +2907,7 @@ function parseOptions(
 ): MarkdownParseOptions {
   let byFlags = markdownOptions.get(extensions);
   if (!byFlags) markdownOptions.set(extensions, (byFlags = new Map()));
-  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+flags.speechOffsets}`;
+  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+flags.speechOffsets}${+flags.linePreviews}`;
   let options = byFlags.get(key);
   if (!options) byFlags.set(key, (options = { ...flags, extensions }));
   return options;
@@ -2775,6 +2929,22 @@ function markdownRenderer(markdown: MarkdownParseOptions) {
     markdownRenderers.set(markdown, renderer);
   }
   return renderer;
+}
+
+/** Plans over the same parts, at the same offsets, as the message renders in. */
+function planMessageLineReferences(markdown: MarkdownParseOptions, sources: ReadonlyArray<string>) {
+  let offset = 0;
+  return planLineReferences(
+    sources.map((source) => {
+      const renderer = markdownRenderer(markdown);
+      const entry = renderer.parse(source, offset);
+      // The render below reuses it instead of parsing the reply a second time.
+      renderer.remember(entry);
+      const part = { offset, tree: entry.tree };
+      offset += source.length;
+      return part;
+    }),
+  );
 }
 
 type ChatMarkdownComponentState = ReturnType<typeof useChatMarkdownState>["componentState"];
@@ -2934,6 +3104,7 @@ function markdownIslandOptions(state: ChatMarkdownComponentState): MarkdownIslan
     // A component override that must run for a node needs a matching case here.
     isIsland: (node) => {
       switch (node.tagName) {
+        case LINE_PREVIEW_TAG:
         case "a":
         case "img":
         case "pre":
@@ -3025,9 +3196,11 @@ const MarkdownSource = memo(function MarkdownSource({
   const islandState = use(ChatMarkdownRendererContext);
   return (
     <ChatMarkdownTextContext value={text}>
-      {islandState
-        ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
-        : render.element(entry)}
+      <MarkdownOffsetContext value={offset}>
+        {islandState
+          ? renderHastWithIslands(entry.tree, markdownIslandOptions(islandState))
+          : render.element(entry)}
+      </MarkdownOffsetContext>
     </ChatMarkdownTextContext>
   );
 });
@@ -3114,6 +3287,10 @@ function ChatMarkdown({
     breaks: lineBreaks,
     escapeHtml: !parseRawHtml,
     speechOffsets,
+    linePreviews:
+      componentState.lineReferencePreviewsEnabled &&
+      componentState.answerRunId !== undefined &&
+      componentState.lineReferenceSource !== null,
     insights:
       renderInsights &&
       (streamingBlocks !== null
@@ -3121,6 +3298,14 @@ function ChatMarkdown({
           streamingBlocks.tail.includes("★ Insight")
         : text.includes("★ Insight")),
   });
+  // Code appears once the reply is whole, and each line only under its first mention.
+  const linePlan =
+    markdown.linePreviews && !props.isStreaming && /[:#]L?\d/.test(text)
+      ? planMessageLineReferences(
+          markdown,
+          streamingBlocks === null ? [text] : [...streamingBlocks.finished, streamingBlocks.tail],
+        )
+      : null;
   const sources =
     streamingBlocks === null
       ? [
@@ -3158,7 +3343,9 @@ function ChatMarkdown({
       }
       onCopy={handleCopy}
     >
-      <ChatMarkdownRendererContext value={componentState}>{sources}</ChatMarkdownRendererContext>
+      <LineReferencePlanContext value={linePlan}>
+        <ChatMarkdownRendererContext value={componentState}>{sources}</ChatMarkdownRendererContext>
+      </LineReferencePlanContext>
       {localMediaPreview ? (
         <ExpandedImageDialog preview={localMediaPreview} onClose={closeLocalMediaPreview} />
       ) : null}

@@ -21,6 +21,7 @@ Open files from agent file links, the file picker, or the Diff pane to read or e
 
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
 - Files outside the workspace open read-only.
+- To read the code an answer points at without opening the file, turn on **Code under line references** in **Settings → Appearance** (web and desktop). A finished answer then shows the referenced lines under the paragraph, as a diff if that turn changed them.
 
 ## Inline review comments
 

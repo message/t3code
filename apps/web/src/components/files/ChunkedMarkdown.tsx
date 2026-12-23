@@ -133,6 +133,7 @@ export function renderedMarkdownText(
   collect(root);
   const parentSuffixByPath = buildFileLinkParentSuffixByPath(
     [...chips.values()].map((meta) => meta.filePath),
+    base.cwd,
   );
   const chipLabel = (meta: MarkdownFileLinkMeta) =>
     fileLinkLabel(
