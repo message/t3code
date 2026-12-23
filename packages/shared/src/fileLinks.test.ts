@@ -25,8 +25,16 @@ describe("buildFileLinkParentSuffixByPath", () => {
         ["/repo/b/src/index.ts", "b/src"],
       ],
     },
-  ])("preserves suffixes for $paths", ({ paths, suffixes }) => {
-    expect([...buildFileLinkParentSuffixByPath(paths)]).toEqual(suffixes);
+    {
+      workspaceRoot: "/repo",
+      paths: ["/repo/index.ts", "/repo/src/api/index.ts", "/other/index.ts"],
+      suffixes: [
+        ["/repo/src/api/index.ts", "src/api"],
+        ["/other/index.ts", "other"],
+      ],
+    },
+  ])("preserves suffixes for $paths", ({ paths, suffixes, workspaceRoot }) => {
+    expect([...buildFileLinkParentSuffixByPath(paths, workspaceRoot)]).toEqual(suffixes);
   });
 });
 

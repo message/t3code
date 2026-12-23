@@ -178,6 +178,17 @@ vi.mock(import("../remoteOpen"), async (original) => ({
   ...(await original()),
   useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }) as never,
 }));
+const readFilePaths = vi.hoisted(() => [] as Array<string | null>);
+vi.mock(import("./files/projectFilesQueryState"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useProjectFileQuery: (...args: Parameters<typeof actual.useProjectFileQuery>) => {
+      readFilePaths.push(args[2]);
+      return actual.useProjectFileQuery(...args);
+    },
+  };
+});
 const { renderDiagram } = vi.hoisted(() => ({
   renderDiagram: vi.fn<(source: string) => Promise<string> | undefined>(),
 }));
@@ -209,7 +220,10 @@ vi.mock(import("../hooks/useTheme"), async (original) => {
   };
 });
 
-const settingsOverrides = vi.hoisted(() => ({ mathRenderingEnabled: false }));
+const settingsOverrides = vi.hoisted(() => ({
+  mathRenderingEnabled: false,
+  lineReferencePreviewsEnabled: false,
+}));
 vi.mock(import("../hooks/useSettings"), async (original) => {
   const actual = await original();
   type Settings = ReturnType<typeof actual.getClientSettings>;
@@ -449,7 +463,7 @@ it.each([
   // "line" is said for the path but shown nowhere in it, so the reply's own "line" stays unlit.
   expect(await painted(spoken.indexOf("line"), "line")).toEqual([]);
   expect(await painted(spoken.indexOf("12"), "12")).toEqual(["path: 12"]);
-  // The chip's "L12" and the path's folder are not words the reply says.
+  // The chip's "12" and the path's folder are not words the reply says.
   expect(await painted(spoken.indexOf("L,"), "L")).toEqual(["prose: L"]);
   expect(await painted(spoken.lastIndexOf("line"), "line")).toEqual(["prose: line"]);
   expect(await painted(spoken.lastIndexOf("app.ts"), "app.ts")).toEqual(["prose: app.ts"]);
@@ -922,6 +936,30 @@ describe("ChatMarkdown workspace file opens", () => {
       ["/child/src/newFile.ts", undefined],
     ]);
     expect(workspaceSearch).not.toHaveBeenCalled();
+  });
+
+  it("looks for the code under a line reference only in the thread's own project", async () => {
+    setup();
+    const { environmentId } = threadRef;
+    mockedProjects.value = [{ id: "other", environmentId, workspaceRoot: "/other" }];
+    settingsOverrides.lineReferencePreviewsEnabled = true;
+    onTestFinished(() => {
+      mockedProjects.value = null;
+      settingsOverrides.lineReferencePreviewsEnabled = false;
+    });
+    await using screen = await renderText("`notes.py:2` and [key](/home/me/key.txt#L1)", {
+      cwd: "/repo",
+      threadRef,
+      answerRunId: null,
+    });
+    const searched = () => new Set(workspaceSearch.mock.calls.map(([call]) => call.input.cwd));
+
+    await vi.waitFor(() => expect(searched()).toEqual(new Set(["/repo"])));
+    expect(readFilePaths).toContain("notes.py");
+    expect(readFilePaths).not.toContain("/home/me/key.txt");
+    // The chip still opens a file that only another project has.
+    await act(async () => screen.container.querySelector("a")!.click());
+    await vi.waitFor(() => expect(searched()).toEqual(new Set(["/repo", "/other"])));
   });
 });
 
@@ -1775,8 +1813,8 @@ describe("ChatMarkdown inline code paths of another OS", () => {
   it.each([
     // Unlinked `C:\…` code does not make a chip with the same name show its folder.
     { host: "host-linux", labels: ["app.ts"] },
-    { host: "host-windows", labels: ["app.ts · ci/src", "app.ts · project/src"] },
-    { host: "host-older", labels: ["app.ts · ci/src", "app.ts · project/src"] },
+    { host: "host-windows", labels: ["ci/src/app.ts", "src/app.ts"] },
+    { host: "host-older", labels: ["ci/src/app.ts", "src/app.ts"] },
   ])("names chips on $host: $labels", async ({ host, labels }) => {
     setup();
     await using screen = await renderText("See `C:\\ci\\src\\app.ts` and `src/app.ts`.", {

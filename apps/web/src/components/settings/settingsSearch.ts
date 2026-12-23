@@ -465,6 +465,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("latex tex katex equations formulas markdown")],
   },
   {
+    id: "line-reference-previews",
+    title: msg("Code under line references"),
+    to: "/settings/appearance",
+    searchTerms: [msg("file line preview diff snippet inline answer")],
+  },
+  {
     id: "panel-animations",
     title: msg("Panel animations"),
     to: "/settings/appearance",

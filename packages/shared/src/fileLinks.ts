@@ -6,6 +6,7 @@ import {
   isPosixAbsolutePath,
   isWindowsAbsolutePath,
   stripSlashPrefixedWindowsDrive,
+  workspaceRelativeFilePath,
 } from "./path.ts";
 
 const POSITION_SUFFIX_CAPTURE_PATTERN = /:(\d+)(?::(\d+)|-(\d+))?$/;
@@ -203,8 +204,10 @@ function pathParentSegments(pathKey: string): string[] {
   return segments.slice(0, -1);
 }
 
+/** Folders that tell same-named files apart, counted from `workspaceRoot` for files inside it. */
 export function buildFileLinkParentSuffixByPath(
   filePaths: ReadonlyArray<string>,
+  workspaceRoot?: string,
 ): Map<string, string> {
   const groups = new Map<string, Set<string>>();
   for (const filePath of filePaths) {
@@ -225,7 +228,12 @@ export function buildFileLinkParentSuffixByPath(
 
     // Compare folders as displayed so canonically equivalent names reach a deeper suffix.
     const parentSegmentsByPath = new Map(
-      uniquePaths.map((filePath) => [filePath, pathParentSegments(filePath.normalize("NFC"))]),
+      uniquePaths.map((filePath) => [
+        filePath,
+        pathParentSegments(
+          (workspaceRelativeFilePath(filePath, workspaceRoot) ?? filePath).normalize("NFC"),
+        ),
+      ]),
     );
     const suffixCounts = new Map<string, number>();
     for (const segments of parentSegmentsByPath.values()) {
@@ -259,16 +267,13 @@ export function fileLinkLabel(
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
   const suffix = parentSuffixByPath.get(fileLinkPathKey(file.path));
+  const position = file.line
+    ? `:${file.line}${file.endLine ? `–${file.endLine}` : file.column ? `:${file.column}` : ""}`
+    : "";
   return (
-    [
-      fileBasename(file.path),
-      suffix,
-      file.line
-        ? `L${file.line}${file.endLine ? `–${file.endLine}` : file.column ? `:C${file.column}` : ""}`
-        : undefined,
-    ]
+    [suffix, `${fileBasename(file.path)}${position}`]
       .filter(Boolean)
-      .join(" · ")
+      .join("/")
       // macOS stores many names in NFD; compose them for display only.
       .normalize("NFC")
   );
@@ -276,14 +281,12 @@ export function fileLinkLabel(
 
 /**
  * Where a label made by `fileLinkLabel` holds the file's name and line numbers, in order. The
- * rest is the chip's own: the folder, the `L` before a line, and the column.
+ * rest is the chip's own: the folder, the colon before a line, and the column.
  */
 export function fileLinkLabelParts(label: string): Array<{ start: number; end: number }> {
-  const lines = / · L(\d+)(?:–(\d+)|:C\d+)?$/.exec(label);
-  const head = lines ? label.slice(0, lines.index) : label;
-  const folder = head.indexOf(" · ");
-  const parts = [{ start: 0, end: folder === -1 ? head.length : folder }];
-  let at = (lines?.index ?? 0) + " · L".length;
+  const lines = /:(\d+)(?:–(\d+)|:\d+)?$/.exec(label);
+  const parts = [{ start: label.lastIndexOf("/") + 1, end: lines?.index ?? label.length }];
+  let at = (lines?.index ?? 0) + ":".length;
   for (const line of lines?.slice(1) ?? []) {
     if (!line) continue;
     parts.push({ start: at, end: at + line.length });

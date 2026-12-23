@@ -438,6 +438,33 @@ export function AppearanceSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          {...searchableSetting("line-reference-previews")}
+          description={gt`When an answer names a file line, show the code under that paragraph, as a diff if the turn changed it.`}
+          resetAction={
+            settings.lineReferencePreviewsEnabled !==
+            DEFAULT_UNIFIED_SETTINGS.lineReferencePreviewsEnabled ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset code under line references to default`}
+                onClick={() =>
+                  updateSettings({
+                    lineReferencePreviewsEnabled:
+                      DEFAULT_UNIFIED_SETTINGS.lineReferencePreviewsEnabled,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.lineReferencePreviewsEnabled}
+              onCheckedChange={(checked) =>
+                updateSettings({ lineReferencePreviewsEnabled: Boolean(checked) })
+              }
+              aria-label={gt`Code under line references`}
+            />
+          }
+        />
         <AdvancedSettings
           targetIds={[
             searchableSetting("panel-animations").id,

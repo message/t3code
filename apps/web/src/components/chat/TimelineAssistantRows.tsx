@@ -126,6 +126,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                 onRunShellCommand={ctx.onRunShellCommand}
                 onImageExpand={ctx.onImageExpand}
                 mediaSizes={row.message.mediaSizes}
+                answerRunId={row.projectedItem?.item.runId ?? null}
               />
             )}
           </AssistantCitationSource>
@@ -201,6 +202,7 @@ export function SentMessageTimelineRow({
           onUseArtifactTemplate={ctx.onUseArtifactTemplate}
           onRunShellCommand={ctx.onRunShellCommand}
           onImageExpand={ctx.onImageExpand}
+          answerRunId={row.runId}
         />
       </AssistantCitationSource>
     </div>

@@ -592,7 +592,6 @@ describe("V2 thread find", () => {
       const count = (query: string) =>
         Effect.map(projection.searchThread({ threadId, query }), (result) => result.totalMatches);
       assert.equal(yield* count("C:\\work\\app.ts:42"), 1);
-      assert.equal(yield* count("app.ts · L42"), 0);
     }).pipe(
       Effect.provide(
         layerTest.pipe(

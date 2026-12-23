@@ -196,7 +196,7 @@ function markdownThreadFindText(
       extractInlineCodeSpans(markdown).flatMap((span) => inlineCodeFilePathCandidate(span) ?? []),
     ).filter((path) => windowsDrivePaths !== false || !isWindowsDrivePath(path)),
   ];
-  const parentSuffixes = buildFileLinkParentSuffixByPath(paths);
+  const parentSuffixes = buildFileLinkParentSuffixByPath(paths, cwd);
   const segments: string[] = [];
   let text = "";
   let trimFloor = 0;
