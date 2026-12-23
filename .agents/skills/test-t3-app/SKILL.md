@@ -51,6 +51,11 @@ with `preview_evaluate`, or run
 The auto-bootstrapped project is rooted at `apps/server`, so pass that as
 `<project>`. The CLI prompt renders as plain text: markdown in it, images
 included, does not show in the timeline.
+To see your own markdown in a reply, write a transcript in the scratchpad (copy
+the `agent_message_chunk` shape from `apps/server/scripts/dev-replay/`), add it
+to `SCENARIOS` in `apps/server/scripts/dev-replay-agent.ts` by absolute path,
+and revert that edit afterwards; each message sent on that model streams it
+again.
 When the test needs real provider behavior, use that provider's cheapest
 model, such as Haiku for Claude or Luna for Codex.
 
